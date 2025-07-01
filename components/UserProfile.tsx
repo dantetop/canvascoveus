@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, ScrollView, Alert, Image } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, Alert, Image, FlatList } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { supabase } from '../app/lib/supabase';
 import ProfileImageUpload from './ProfileImageUpload';
@@ -219,7 +219,10 @@ export default function UserProfile({ userId, isCurrentUser = false }: UserProfi
   }
 
   return (
-    <ScrollView style={styles.container}>
+  <FlatList
+    data={artworks}
+    keyExtractor={(item) => item.id}
+    ListHeaderComponent={
       <View style={styles.header}>
         <View style={styles.profileImageContainer}>
           {isCurrentUser ? (
@@ -240,11 +243,11 @@ export default function UserProfile({ userId, isCurrentUser = false }: UserProfi
             </View>
           )}
         </View>
-        
+
         <Text style={styles.username}>{user.username}</Text>
         <Text style={styles.fullName}>{user.full_name}</Text>
         {user.bio && <Text style={styles.bio}>{user.bio}</Text>}
-        
+
         <View style={styles.statsContainer}>
           <View style={styles.stat}>
             <Text style={styles.statNumber}>{user.artworks_count || 0}</Text>
@@ -259,36 +262,38 @@ export default function UserProfile({ userId, isCurrentUser = false }: UserProfi
             <Text style={styles.statLabel}>Following</Text>
           </View>
         </View>
-        
+
         {!isCurrentUser && (
           <View style={styles.actionButtons}>
-            <TouchableOpacity 
-              style={[styles.button, isFollowing ? styles.followingButton : styles.followButton]} 
+            <TouchableOpacity
+              style={[styles.button, isFollowing ? styles.followingButton : styles.followButton]}
               onPress={handleFollow}
             >
               <Text style={[styles.buttonText, isFollowing && styles.followingText]}>
                 {isFollowing ? 'Following' : 'Follow'}
               </Text>
             </TouchableOpacity>
-            
+
             <TouchableOpacity style={styles.messageButton} onPress={handleMessage}>
               <Ionicons name="chatbubble" size={20} color="#007AFF" />
               <Text style={styles.messageText}>Message</Text>
             </TouchableOpacity>
           </View>
         )}
-      </View>
-      
-      <View style={styles.artworksSection}>
-        <Text style={styles.sectionTitle}>Artworks</Text>
-        <View style={styles.artworksGrid}>
-          {artworks.map((artwork) => (
-            <ArtCard key={artwork.id} artwork={artwork} />
-          ))}
+
+        <View style={{ marginTop: 30 }}>
+          <Text style={styles.sectionTitle}>Artworks</Text>
         </View>
       </View>
-    </ScrollView>
-  );
+    }
+    renderItem={({ item }) => (
+      <View style={{ paddingHorizontal: 20, marginBottom: 16 }}>
+        <ArtCard artwork={item} />
+      </View>
+    )}
+    contentContainerStyle={{ paddingBottom: 100 }}
+  />
+);
 }
 
 const styles = StyleSheet.create({

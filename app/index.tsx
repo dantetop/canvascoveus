@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { View, ScrollView, StyleSheet, RefreshControl, Text } from 'react-native';
+import { View, FlatList, StyleSheet, RefreshControl, Text } from 'react-native';
 import { supabase } from '@/app/lib/supabase';
 import { useTheme } from '@/components/ThemeSettings';
 import ArtCard from '@/components/ArtCard';
@@ -55,43 +55,42 @@ export default function HomePage() {
     fetchArtworks();
   };
 
+  const renderItem = ({ item }: { item: Artwork }) => (
+    <ArtCard
+      key={item.id}
+      id={item.id}
+      image={item.image_url || `https://picsum.photos/400/400?random=${item.id}`}
+      title={item.title}
+      artist={item.users?.username || 'Unknown Artist'}
+      artistId={item.user_id}
+      artistAvatar={item.users?.avatar_url}
+      likes={item.likes_count || 0}
+      description={item.description}
+    />
+  );
+
   return (
     <AuthGuard>
       <View style={[styles.container, { backgroundColor: colors.background }]}>
-        <ScrollView 
-          style={styles.content}
-          refreshControl={
-            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
+        <FlatList
+          data={artworks}
+          renderItem={renderItem}
+          keyExtractor={(item) => item.id}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+          ListHeaderComponent={
+            <Text style={[styles.title, { color: colors.text }]}>Artful Social Hub</Text>
           }
+          ListEmptyComponent={
+            !loading && (
+              <View style={styles.emptyContainer}>
+                <Text style={[styles.emptyText, { color: colors.text }]}>No artworks found</Text>
+                <Text style={[styles.emptySubtext, { color: colors.textSecondary }]}>Be the first to share your art!</Text>
+              </View>
+            )
+          }
+          contentContainerStyle={styles.content}
           showsVerticalScrollIndicator={false}
-        >
-          <Text style={[styles.title, { color: colors.text }]}>Artful Social Hub</Text>
-          
-          {loading ? (
-            <View style={styles.loadingContainer}>
-              <Text style={[styles.loadingText, { color: colors.textSecondary }]}>Loading artworks...</Text>
-            </View>
-          ) : artworks.length === 0 ? (
-            <View style={styles.emptyContainer}>
-              <Text style={[styles.emptyText, { color: colors.text }]}>No artworks found</Text>
-              <Text style={[styles.emptySubtext, { color: colors.textSecondary }]}>Be the first to share your art!</Text>
-            </View>
-          ) : (
-            artworks.map((artwork) => (
-              <ArtCard
-                key={artwork.id}
-                id={artwork.id}
-                image={artwork.image_url || `https://picsum.photos/400/400?random=${artwork.id}`}
-                title={artwork.title}
-                artist={artwork.users?.username || 'Unknown Artist'}
-                artistId={artwork.user_id}
-                artistAvatar={artwork.users?.avatar_url}
-                likes={artwork.likes_count || 0}
-                description={artwork.description}
-              />
-            ))
-          )}
-        </ScrollView>
+        />
       </View>
     </AuthGuard>
   );
@@ -102,23 +101,14 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   content: {
-    flex: 1,
     padding: 20,
+    paddingBottom: 80,
   },
   title: {
     fontSize: 24,
     fontWeight: 'bold',
     textAlign: 'center',
     marginBottom: 20,
-  },
-  loadingContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingTop: 50,
-  },
-  loadingText: {
-    fontSize: 16,
   },
   emptyContainer: {
     alignItems: 'center',

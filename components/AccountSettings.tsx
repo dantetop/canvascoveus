@@ -161,7 +161,7 @@ export default function AccountSettings() {
         disabled={saving}
       >
         <Text style={styles.saveText}>
-          {saving ? 'Saving...' : 'Save Changes'}
+          {saving ? 'Saving...' : 'Saved'}
         </Text>
       </TouchableOpacity>
     </ScrollView>

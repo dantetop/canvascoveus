@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react'; 
 import { View, Text, TouchableOpacity, TextInput, Alert, StyleSheet, ScrollView } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { supabase } from '@/app/lib/supabase';
@@ -21,6 +21,8 @@ export default function CommentSection({ artworkId }: CommentSectionProps) {
   const [newComment, setNewComment] = useState('');
   const [currentUser, setCurrentUser] = useState<any>(null);
   const [isPosting, setIsPosting] = useState(false);
+  const [showInput, setShowInput] = useState(true);
+  const scrollRef = useRef<ScrollView>(null);
 
   useEffect(() => {
     getCurrentUser();
@@ -55,33 +57,46 @@ export default function CommentSection({ artworkId }: CommentSectionProps) {
 
   const addComment = async () => {
     if (!newComment.trim() || !currentUser || isPosting) return;
-    
+
     setIsPosting(true);
     const commentText = newComment.trim();
-    
+    setNewComment('');
+    setShowInput(false);
+
     try {
       const { data: { session } } = await supabase.auth.getSession();
+
       const response = await fetch(
         'https://vbgeyjtjfxvajhscqazh.supabase.co/functions/v1/5e3872e8-f19c-4b8e-8313-aef14cd3be88',
         {
           method: 'POST',
-          headers: { 
+          headers: {
             'Content-Type': 'application/json',
             'Authorization': `Bearer ${session?.access_token}`
           },
-          body: JSON.stringify({ 
-            artworkId, 
+          body: JSON.stringify({
+            artworkId,
             content: commentText,
             userId: currentUser.id,
             action: 'add'
           })
         }
       );
-      
+
       const data = await response.json();
-      if (data.success) {
-        setNewComment('');
-        await fetchComments();
+      console.log('Comment created response:', data);
+
+      if (data.success && data.comment) {
+        const newAddedComment: Comment = {
+          id: data.comment.id || Date.now().toString(), // fallback if no ID returned
+          content: commentText,
+          user_id: currentUser.id,
+          users: { username: currentUser.user_metadata?.username || 'You' },
+          created_at: new Date().toISOString()
+        };
+
+        setComments(prev => [newAddedComment, ...prev]);
+        scrollRef.current?.scrollTo({ y: 0, animated: true });
       } else {
         Alert.alert('Error', 'Failed to add comment');
       }
@@ -95,7 +110,7 @@ export default function CommentSection({ artworkId }: CommentSectionProps) {
 
   const deleteComment = async (commentId: string) => {
     if (!currentUser) return;
-    
+
     Alert.alert(
       'Delete Comment',
       'Are you sure you want to delete this comment?',
@@ -111,18 +126,18 @@ export default function CommentSection({ artworkId }: CommentSectionProps) {
                 'https://vbgeyjtjfxvajhscqazh.supabase.co/functions/v1/5e3872e8-f19c-4b8e-8313-aef14cd3be88',
                 {
                   method: 'POST',
-                  headers: { 
+                  headers: {
                     'Content-Type': 'application/json',
                     'Authorization': `Bearer ${session?.access_token}`
                   },
-                  body: JSON.stringify({ 
-                    commentId, 
+                  body: JSON.stringify({
+                    commentId,
                     userId: currentUser.id,
                     action: 'delete'
                   })
                 }
               );
-              
+
               const data = await response.json();
               if (data.success) {
                 setComments(prev => prev.filter(c => c.id !== commentId));
@@ -141,7 +156,7 @@ export default function CommentSection({ artworkId }: CommentSectionProps) {
 
   return (
     <View style={styles.container}>
-      {currentUser && (
+      {currentUser && showInput && (
         <View style={styles.addCommentContainer}>
           <TextInput
             style={styles.commentInput}
@@ -152,8 +167,8 @@ export default function CommentSection({ artworkId }: CommentSectionProps) {
             multiline
             editable={!isPosting}
           />
-          <TouchableOpacity 
-            style={[styles.postButton, (!newComment.trim() || isPosting) && styles.disabledButton]} 
+          <TouchableOpacity
+            style={[styles.postButton, (!newComment.trim() || isPosting) && styles.disabledButton]}
             onPress={addComment}
             disabled={!newComment.trim() || isPosting}
           >
@@ -161,8 +176,14 @@ export default function CommentSection({ artworkId }: CommentSectionProps) {
           </TouchableOpacity>
         </View>
       )}
-      
-      <ScrollView style={styles.scrollContainer} showsVerticalScrollIndicator={true}>
+
+      {currentUser && !showInput && (
+        <TouchableOpacity onPress={() => setShowInput(true)} style={styles.reopenButton}>
+          <Text style={styles.reopenText}>Add another comment</Text>
+        </TouchableOpacity>
+      )}
+
+      <ScrollView ref={scrollRef} style={styles.scrollContainer} showsVerticalScrollIndicator={true}>
         {comments.map((comment) => (
           <View key={comment.id} style={styles.commentContainer}>
             <View style={styles.commentHeader}>
@@ -184,14 +205,67 @@ export default function CommentSection({ artworkId }: CommentSectionProps) {
 
 const styles = StyleSheet.create({
   container: { backgroundColor: '#111', maxHeight: 400 },
-  addCommentContainer: { padding: 10, flexDirection: 'row', alignItems: 'flex-end', borderBottomWidth: 1, borderBottomColor: '#333' },
-  commentInput: { flex: 1, backgroundColor: '#222', color: '#fff', padding: 8, borderRadius: 8, marginRight: 8, maxHeight: 80 },
-  postButton: { backgroundColor: '#FF6B6B', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 6 },
-  disabledButton: { opacity: 0.5 },
-  postButtonText: { color: '#000', fontWeight: 'bold', fontSize: 12 },
+  addCommentContainer: {
+    padding: 10,
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    borderBottomWidth: 1,
+    borderBottomColor: '#333',
+  },
+  commentInput: {
+    flex: 1,
+    backgroundColor: '#222',
+    color: '#fff',
+    padding: 8,
+    borderRadius: 8,
+    marginRight: 8,
+    maxHeight: 80,
+  },
+  postButton: {
+    backgroundColor: '#FF6B6B',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 6,
+  },
+  disabledButton: {
+    opacity: 0.5,
+  },
+  postButtonText: {
+    color: '#000',
+    fontWeight: 'bold',
+    fontSize: 12,
+  },
+  reopenButton: {
+    padding: 10,
+    alignItems: 'center',
+    borderBottomWidth: 1,
+    borderBottomColor: '#333',
+  },
+  reopenText: {
+    color: '#FF6B6B',
+    fontSize: 13,
+    fontWeight: '500',
+  },
   scrollContainer: { flex: 1 },
-  commentContainer: { padding: 10, borderBottomWidth: 1, borderBottomColor: '#333' },
-  commentHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 },
-  username: { color: '#FF6B6B', fontSize: 12, fontWeight: 'bold' },
-  commentText: { color: '#fff', fontSize: 14, marginBottom: 8 }
+  commentContainer: {
+    padding: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: '#333',
+  },
+  commentHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 4,
+  },
+  username: {
+    color: '#FF6B6B',
+    fontSize: 12,
+    fontWeight: 'bold',
+  },
+  commentText: {
+    color: '#fff',
+    fontSize: 14,
+    marginBottom: 8,
+  },
 });

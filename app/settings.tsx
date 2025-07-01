@@ -25,26 +25,21 @@ export default function Settings() {
           style: 'destructive',
           onPress: async () => {
             try {
-              // Clear any local state first
               setActiveSection(null);
-              
-              // Sign out from Supabase
+
               const { error } = await supabase.auth.signOut();
               if (error) {
                 console.error('Logout error:', error);
                 Alert.alert('Error', 'Failed to logout');
                 return;
               }
-              
-              // Force navigation to auth screen
+
               router.dismissAll();
               router.replace('/auth');
-              
-              // Additional cleanup - reset router stack
+
               setTimeout(() => {
                 router.replace('/auth');
               }, 100);
-              
             } catch (error: any) {
               console.error('Logout error:', error);
               Alert.alert('Error', 'Failed to logout');
@@ -82,7 +77,7 @@ export default function Settings() {
       id: 'language', 
       icon: 'language', 
       title: 'Language', 
-      subtitle: 'English (device\'s language)' 
+      subtitle: "English (device's language)" 
     },
     { 
       id: 'help', 
@@ -98,22 +93,22 @@ export default function Settings() {
     },
   ];
 
-  if (activeSection) {
-    const renderActiveSection = () => {
-      switch (activeSection) {
-        case 'account':
-          return <AccountSettings />;
-        case 'notifications':
-          return <NotificationSettings />;
-        case 'theme':
-          return <ThemeSettings />;
-        case 'language':
-          return <LanguageSettings />;
-        default:
-          return null;
-      }
-    };
+  const renderActiveSection = () => {
+    switch (activeSection) {
+      case 'account':
+        return <AccountSettings />;
+      case 'notifications':
+        return <NotificationSettings />;
+      case 'theme':
+        return <ThemeSettings />;
+      case 'language':
+        return <LanguageSettings />;
+      default:
+        return null;
+    }
+  };
 
+  if (activeSection) {
     return (
       <View style={[styles.container, { backgroundColor: colors.background }]}>
         <View style={styles.header}>
@@ -150,8 +145,11 @@ export default function Settings() {
           </View>
         </TouchableOpacity>
       ))}
-      
-      <TouchableOpacity style={[styles.logoutButton, { backgroundColor: colors.surface, borderColor: '#FF4444' }]} onPress={handleLogout}>
+
+      <TouchableOpacity 
+        style={[styles.logoutButton, { backgroundColor: colors.surface, borderColor: '#FF4444' }]} 
+        onPress={handleLogout}
+      >
         <View style={styles.settingContent}>
           <Ionicons name="log-out" size={24} color="#FF4444" style={styles.icon} />
           <View style={styles.textContainer}>

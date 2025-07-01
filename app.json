@@ -1,28 +1,28 @@
 {
   "expo": {
     "name": "Canvas Cove",
-    "slug": "canvascove",
+    "slug": "art-social-explore",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "userInterfaceStyle": "light",
-    "splash": {
-      "image": "./assets/images/splash-icon.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#ffffff"
-    },
-    "assetBundlePatterns": [
-      "**/*"
-    ],
-    "android": {
-      "package": "com.dantetoppi.artsocialexplore",
-      "adaptiveIcon": {
-        "foregroundImage": "./assets/images/adaptive-icon.png",
-        "backgroundColor": "#ffffff"
+    "scheme": "canvascove",
+    "userInterfaceStyle": "automatic",
+    "extra": {
+      "eas": {
+        "projectId": "2fb04954-ddd4-497b-a52e-88a5181d5031"
       }
     },
-    "web": {
-      "favicon": "./assets/images/favicon.png"
-    }
+    "android": {
+      "package": "com.canvascove",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/images/adaptive-icon.png",
+        "backgroundColor": "#FFFFFF"
+      },
+      "permissions": [],
+      "versionCode": 1
+    },
+    "plugins": [
+      "expo-router"
+    ]
   }
 }
