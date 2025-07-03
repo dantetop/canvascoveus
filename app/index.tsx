@@ -1,96 +1,92 @@
-import React, { useState, useEffect } from 'react';
-import { View, FlatList, StyleSheet, RefreshControl, Text } from 'react-native';
-import { supabase } from '@/app/lib/supabase';
-import { useTheme } from '@/components/ThemeSettings';
-import ArtCard from '@/components/ArtCard';
-import AuthGuard from '@/components/AuthGuard';
+import React, { useState, useEffect, useCallback } from 'react';
+import { View, StyleSheet, FlatList, Text, ActivityIndicator } from 'react-native';
+import { supabase } from '@/lib/supabase';
+import { useTheme } from '@components/ThemeSettings';
+import UserProfile from '../components/UserProfile';
+import AuthGuard from '@components/AuthGuard';
+import ArtCard from '@components/ArtCard';
 
-interface Artwork {
-  id: string;
-  title: string;
-  description: string;
-  image_url: string;
-  user_id: string;
-  likes_count: number;
-  created_at: string;
-  users: {
-    username: string;
-    avatar_url?: string;
-  };
-}
-
-export default function HomePage() {
+export default function ProfileScreen() {
   const { colors } = useTheme();
-  const [artworks, setArtworks] = useState<Artwork[]>([]);
+  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
+  const [posts, setPosts] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
+  const [profile, setProfile] = useState(null);
 
   useEffect(() => {
-    fetchArtworks();
+    getCurrentUser();
   }, []);
 
-  const fetchArtworks = async () => {
-    try {
-      const { data, error } = await supabase
-        .from('artworks')
-        .select(`
-          *,
-          users!artworks_user_id_fkey(username, avatar_url)
-        `)
-        .order('created_at', { ascending: false })
-        .limit(20);
+  useEffect(() => {
+    if (currentUserId) {
+      fetchUserPosts();
+      fetchUserProfile();
+    }
+  }, [currentUserId]);
 
-      if (error) throw error;
-      setArtworks(data || []);
+  const getCurrentUser = async () => {
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (user) setCurrentUserId(user.id);
     } catch (error) {
-      console.error('Error fetching artworks:', error);
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
+      console.error('Error fetching user:', error);
     }
   };
 
-  const onRefresh = () => {
-    setRefreshing(true);
-    fetchArtworks();
+  const fetchUserPosts = async () => {
+    try {
+      setLoading(true);
+      const { data, error } = await supabase
+        .from('posts')
+        .select('*')
+        .eq('user_id', currentUserId)
+        .order('created_at', { ascending: false });
+      if (error) throw error;
+      setPosts(data || []);
+    } catch (error) {
+      console.error('Error fetching user posts:', error);
+    } finally {
+      setLoading(false);
+    }
   };
 
-  const renderItem = ({ item }: { item: Artwork }) => (
-    <ArtCard
-      key={item.id}
-      id={item.id}
-      image={item.image_url || `https://picsum.photos/400/400?random=${item.id}`}
-      title={item.title}
-      artist={item.users?.username || 'Unknown Artist'}
-      artistId={item.user_id}
-      artistAvatar={item.users?.avatar_url}
-      likes={item.likes_count || 0}
-      description={item.description}
-    />
-  );
+  const fetchUserProfile = async () => {
+    try {
+      const { data, error } = await supabase
+        .from('profiles')
+        .select('*')
+        .eq('id', currentUserId)
+        .single();
+      if (error) throw error;
+      setProfile(data);
+    } catch (error) {
+      console.error('Error fetching profile:', error);
+    }
+  };
+
+  if (!currentUserId) {
+    return (
+      <AuthGuard>
+        <ActivityIndicator size="large" color={colors.primary} />
+      </AuthGuard>
+    );
+  }
 
   return (
     <AuthGuard>
       <View style={[styles.container, { backgroundColor: colors.background }]}>
-        <FlatList
-          data={artworks}
-          renderItem={renderItem}
-          keyExtractor={(item) => item.id}
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
-          ListHeaderComponent={
-            <Text style={[styles.title, { color: colors.text }]}>Artful Social Hub</Text>
-          }
-          ListEmptyComponent={
-            !loading && (
-              <View style={styles.emptyContainer}>
-                <Text style={[styles.emptyText, { color: colors.text }]}>No artworks found</Text>
-                <Text style={[styles.emptySubtext, { color: colors.textSecondary }]}>Be the first to share your art!</Text>
-              </View>
-            )
-          }
-          contentContainerStyle={styles.content}
-          showsVerticalScrollIndicator={false}
-        />
+        {profile && <UserProfile profile={profile} />}
+        {loading ? (
+          <ActivityIndicator size="large" color={colors.primary} />
+        ) : (
+          <FlatList
+            data={posts}
+            keyExtractor={(item) => item.id}
+            renderItem={({ item }) => <ArtCard artwork={item} />}
+            contentContainerStyle={{ paddingBottom: 100 }}
+            ListEmptyComponent={<Text style={{ color: colors.text, textAlign: 'center', marginTop: 20 }}>No posts found</Text>}
+          />
+        )}
       </View>
     </AuthGuard>
   );
@@ -99,29 +95,7 @@ export default function HomePage() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-  },
-  content: {
-    padding: 20,
-    paddingBottom: 80,
-  },
-  title: {
-    fontSize: 24,
-    fontWeight: 'bold',
-    textAlign: 'center',
-    marginBottom: 20,
-  },
-  emptyContainer: {
-    alignItems: 'center',
-    paddingTop: 50,
+    paddingTop: 20,
     paddingHorizontal: 20,
-  },
-  emptyText: {
-    fontSize: 18,
-    fontWeight: 'bold',
-    marginBottom: 10,
-  },
-  emptySubtext: {
-    fontSize: 14,
-    textAlign: 'center',
   },
 });

@@ -1,9 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, TextInput, StyleSheet, TouchableOpacity, Alert, FlatList } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { supabase } from '@/app/lib/supabase';
-import { useTheme } from '@/components/ThemeSettings';
+import { supabase } from '@/lib/supabase';
+import { useTheme } from '@components/ThemeSettings';
 import ArtCard from '../components/ArtCard';
+import { useFocusEffect } from 'expo-router';
 
 const categories = ['All', 'Stories', 'Posts', 'Live'];
 
@@ -11,14 +12,20 @@ export default function ExplorePage() {
   const { colors } = useTheme();
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [searchText, setSearchText] = useState('');
-  const [artworks, setArtworks] = useState([]);
   const [stories, setStories] = useState([]);
+  const [posts, setPosts] = useState([]);
   const [liveSessions, setLiveSessions] = useState([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     fetchContent();
   }, [selectedCategory]);
+
+  useFocusEffect(
+    React.useCallback(() => {
+      fetchContent();
+    }, [selectedCategory])
+  );
 
   const fetchContent = async () => {
     try {
@@ -37,11 +44,10 @@ export default function ExplorePage() {
 
       if (selectedCategory === 'All' || selectedCategory === 'Posts') {
         const { data, error } = await supabase
-          .from('artworks')
-          .select(`*, users!artworks_user_id_fkey(username, avatar_url)`)
-          .eq('is_story', false)
+          .from('posts')
+          .select(`*, profiles!posts_user_id_fkey(username, avatar_url)`)
           .order('created_at', { ascending: false });
-        if (!error) setArtworks(data || []);
+        if (!error) setPosts(data || []);
       }
 
       if (selectedCategory === 'All' || selectedCategory === 'Live') {
@@ -62,13 +68,14 @@ export default function ExplorePage() {
 
   const getFilteredContent = () => {
     let content = [];
-    if (selectedCategory === 'All') content = [...stories, ...artworks, ...liveSessions];
+    if (selectedCategory === 'All') content = [...stories, ...posts, ...liveSessions];
     else if (selectedCategory === 'Stories') content = stories;
-    else if (selectedCategory === 'Posts') content = artworks;
+    else if (selectedCategory === 'Posts') content = posts;
     else if (selectedCategory === 'Live') content = liveSessions;
 
     return content.filter(item =>
       (item.title?.toLowerCase().includes(searchText.toLowerCase()) || '') ||
+      (item.caption?.toLowerCase().includes(searchText.toLowerCase()) || '') ||
       (item.description?.toLowerCase().includes(searchText.toLowerCase()) || '')
     );
   };
@@ -129,9 +136,7 @@ export default function ExplorePage() {
             <View style={styles.emptyContainer}>
               <Ionicons name="images-outline" size={64} color={colors.textSecondary} />
               <Text style={[styles.emptyText, { color: colors.text }]}>No content found</Text>
-              <Text style={[styles.emptySubtext, { color: colors.textSecondary }]}>
-                Try a different category or search term
-              </Text>
+              <Text style={[styles.emptySubtext, { color: colors.textSecondary }]}>Try a different category or search term</Text>
             </View>
           ) : null
         }

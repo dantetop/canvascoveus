@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, Alert } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { supabase } from '@/app/lib/supabase';
+import { supabase } from '@/lib/supabase';
 import ProfileImageUpload from './ProfileImageUpload';
 
 export default function AccountSettings() {
@@ -10,7 +10,8 @@ export default function AccountSettings() {
     email: '',
     bio: '',
     privacy: 'public',
-    avatar_url: ''
+    avatar_url: '',
+    is_pro: false
   });
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -24,162 +25,144 @@ export default function AccountSettings() {
       const { data: { user } } = await supabase.auth.getUser();
       if (user) {
         const { data } = await supabase
-          .from('users')
+          .from('profiles')
           .select('*')
           .eq('id', user.id)
           .single();
-        
+
         if (data) {
           setProfile({
             username: data.username || '',
-            email: user.email || '',
+            email: user.email,
             bio: data.bio || '',
             privacy: data.privacy || 'public',
-            avatar_url: data.avatar_url || ''
-          });
-        } else {
-          // Set default values for new user
-          setProfile({
-            username: `user_${user.id.slice(0, 8)}`,
-            email: user.email || '',
-            bio: '',
-            privacy: 'public',
-            avatar_url: ''
+            avatar_url: data.avatar_url || '',
+            is_pro: data.is_pro || false
           });
         }
       }
     } catch (error) {
-      console.error('Error loading profile:', error);
-    } finally {
-      setLoading(false);
+      console.error('Error loading profile', error);
     }
+    setLoading(false);
   };
 
-  const updateProfile = async () => {
-    if (!profile.username.trim()) {
-      Alert.alert('Error', 'Username is required');
-      return;
-    }
-
+  const saveProfile = async () => {
+    setSaving(true);
     try {
-      setSaving(true);
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) return;
 
-      const { error } = await supabase
-        .from('users')
-        .upsert({
-          id: user.id,
-          email: user.email || null,
-          username: profile.username.trim() || null,
-          bio: profile.bio.trim() || null,
-          privacy: profile.privacy,
-          avatar_url: profile.avatar_url || null,
-          created_at: new Date().toISOString(),
-          updated_at: new Date().toISOString()
-        }, {
-          onConflict: 'id'
-        });
+      const updates = {
+        id: user.id,
+        username: profile.username,
+        bio: profile.bio,
+        avatar_url: profile.avatar_url,
+        is_pro: profile.is_pro
+      };
 
-      if (error) {
-        console.error('Profile update error:', error);
-        throw error;
-      }
-      Alert.alert('Success', 'Profile updated successfully');
-      // Reload profile to get fresh data
-      await loadProfile();
-    } catch (error: any) {
-      console.error('Profile update error:', error);
-      Alert.alert('Error', error.message || 'Failed to update profile');
-    } finally {
-      setSaving(false);
+      const { error } = await supabase.from('profiles').upsert(updates);
+      if (error) Alert.alert('Error saving profile');
+      else Alert.alert('Profile saved');
+    } catch (e) {
+      console.error('Save error', e);
     }
+    setSaving(false);
   };
 
-  const handleImageUploaded = async (url: string) => {
-    setProfile(prev => ({...prev, avatar_url: url}));
-    // Force a reload to ensure we have the latest data
-    setTimeout(() => {
-      loadProfile();
-    }, 1000);
-  };
-
-  if (loading) {
-    return (
-      <View style={styles.container}>
-        <Text style={styles.loadingText}>Loading...</Text>
-      </View>
+  const togglePro = () => {
+    Alert.alert(
+      profile.is_pro ? 'Cancel PRO Subscription' : 'Go PRO',
+      profile.is_pro ? 'This will remove your PRO perks.' : 'Unlock perks like fee-free sales, auto boosts, and more.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: profile.is_pro ? 'Downgrade' : 'Upgrade',
+          onPress: () => setProfile({ ...profile, is_pro: !profile.is_pro })
+        }
+      ]
     );
-  }
+  };
 
   return (
-    <ScrollView style={styles.container}>
-      <Text style={styles.title}>Account Settings</Text>
-      
-      <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Profile Picture</Text>
-        <View style={styles.imageContainer}>
-          <ProfileImageUpload
-            currentImageUrl={profile.avatar_url}
-            onImageUploaded={handleImageUploaded}
-            size={100}
-          />
-        </View>
-      </View>
-      
-      <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Profile Information</Text>
-        
-        <View style={styles.inputGroup}>
-          <Text style={styles.label}>Username *</Text>
-          <TextInput
-            style={styles.input}
-            value={profile.username}
-            onChangeText={(text) => setProfile({...profile, username: text})}
-            placeholder="Enter username"
-            placeholderTextColor="#666"
-          />
-        </View>
+    <ScrollView contentContainerStyle={styles.container}>
+      <Text style={styles.label}>Username</Text>
+      <TextInput
+        style={styles.input}
+        value={profile.username}
+        onChangeText={(text) => setProfile({ ...profile, username: text })}
+      />
 
-        <View style={styles.inputGroup}>
-          <Text style={styles.label}>Bio</Text>
-          <TextInput
-            style={[styles.input, styles.textArea]}
-            value={profile.bio}
-            onChangeText={(text) => setProfile({...profile, bio: text})}
-            placeholder="Tell us about yourself"
-            placeholderTextColor="#666"
-            multiline
-            numberOfLines={3}
-          />
-        </View>
-      </View>
+      <Text style={styles.label}>Bio</Text>
+      <TextInput
+        style={[styles.input, styles.textArea]}
+        value={profile.bio}
+        onChangeText={(text) => setProfile({ ...profile, bio: text })}
+        multiline
+      />
 
-      <TouchableOpacity 
-        style={[styles.saveButton, saving && styles.savingButton]} 
-        onPress={updateProfile}
-        disabled={saving}
-      >
-        <Text style={styles.saveText}>
-          {saving ? 'Saving...' : 'Saved'}
-        </Text>
+      <Text style={styles.label}>Avatar</Text>
+      <ProfileImageUpload
+        avatarUrl={profile.avatar_url}
+        onUpload={(url) => setProfile({ ...profile, avatar_url: url })}
+      />
+
+      <TouchableOpacity style={styles.saveButton} onPress={saveProfile} disabled={saving}>
+        <Text style={styles.saveText}>{saving ? 'Saving...' : 'Save Settings'}</Text>
+      </TouchableOpacity>
+
+      <TouchableOpacity style={styles.proButton} onPress={togglePro}>
+        <Ionicons name="star" size={16} color="#fff" />
+        <Text style={styles.proText}>{profile.is_pro ? 'PRO Member ✓' : 'Go PRO'}</Text>
       </TouchableOpacity>
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#000', padding: 20 },
-  title: { fontSize: 24, fontWeight: 'bold', color: '#fff', marginBottom: 30 },
-  loadingText: { color: '#fff', textAlign: 'center', marginTop: 50 },
-  section: { marginBottom: 30 },
-  sectionTitle: { fontSize: 18, fontWeight: '600', color: '#fff', marginBottom: 15 },
-  imageContainer: { alignItems: 'center', marginBottom: 10 },
-  inputGroup: { marginBottom: 20 },
-  label: { fontSize: 14, color: '#999', marginBottom: 8 },
-  input: { backgroundColor: '#111', borderRadius: 8, padding: 12, color: '#fff', fontSize: 16 },
-  textArea: { height: 80, textAlignVertical: 'top' },
-  saveButton: { backgroundColor: '#FF6B6B', borderRadius: 8, padding: 15, alignItems: 'center', marginTop: 20 },
-  savingButton: { opacity: 0.7 },
-  saveText: { color: '#000', fontSize: 16, fontWeight: '600' }
+  container: {
+    padding: 20,
+    backgroundColor: '#fff',
+  },
+  label: {
+    marginTop: 12,
+    fontSize: 16,
+    fontWeight: 'bold',
+  },
+  input: {
+    borderColor: '#ccc',
+    borderWidth: 1,
+    padding: 10,
+    borderRadius: 6,
+    marginTop: 6,
+  },
+  textArea: {
+    height: 80,
+    textAlignVertical: 'top',
+  },
+  saveButton: {
+    marginTop: 20,
+    backgroundColor: '#4a90e2',
+    padding: 12,
+    alignItems: 'center',
+    borderRadius: 6,
+  },
+  saveText: {
+    color: '#fff',
+    fontWeight: 'bold',
+  },
+  proButton: {
+    marginTop: 20,
+    backgroundColor: '#f39c12',
+    padding: 10,
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderRadius: 6,
+  },
+  proText: {
+    color: '#fff',
+    fontWeight: 'bold',
+    marginLeft: 6,
+  },
 });

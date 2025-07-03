@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, TouchableOpacity, TextInput, Alert, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { supabase } from '@/app/lib/supabase';
+import { supabase } from '@/lib/supabase';
 
 interface Reply {
   id: string;
@@ -33,157 +33,79 @@ export default function ReplySection({ commentId, onReplyCount }: ReplySectionPr
   };
 
   const fetchReplies = async () => {
-    try {
-      const { data: { session } } = await supabase.auth.getSession();
-      const response = await fetch(
-        'https://vbgeyjtjfxvajhscqazh.supabase.co/functions/v1/0408d8eb-1712-4f66-8216-7df7919e1b84',
-        {
-          method: 'POST',
-          headers: { 
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${session?.access_token}`
-          },
-          body: JSON.stringify({ commentId, action: 'get' })
-        }
-      );
-      const data = await response.json();
-      setReplies(data.replies || []);
-      onReplyCount?.(data.replies?.length || 0);
-    } catch (error) {
-      console.error('Error fetching replies:', error);
+    const { data, error } = await supabase
+      .from('replies')
+      .select('*, users(username, avatar_url)')
+      .eq('comment_id', commentId)
+      .order('created_at', { ascending: true });
+    if (data) {
+      setReplies(data);
+      onReplyCount?.(data.length);
     }
   };
 
-  const addReply = async () => {
+  const handlePostReply = async () => {
     if (!newReply.trim() || !currentUser) return;
-    
-    try {
-      const { data: { session } } = await supabase.auth.getSession();
-      const response = await fetch(
-        'https://vbgeyjtjfxvajhscqazh.supabase.co/functions/v1/0408d8eb-1712-4f66-8216-7df7919e1b84',
-        {
-          method: 'POST',
-          headers: { 
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${session?.access_token}`
-          },
-          body: JSON.stringify({ 
-            commentId, 
-            userId: currentUser.id, 
-            content: newReply.trim(),
-            action: 'add'
-          })
-        }
-      );
-      
-      const data = await response.json();
-      if (data.reply) {
-        setReplies(prev => [...prev, data.reply]);
-        setNewReply('');
-        onReplyCount?.(replies.length + 1);
-      }
-    } catch (error) {
-      console.error('Error adding reply:', error);
+    const { error } = await supabase.from('replies').insert({
+      content: newReply.trim(),
+      comment_id: commentId,
+      user_id: currentUser.id,
+    });
+    if (!error) {
+      setNewReply('');
+      fetchReplies();
     }
   };
 
-  const deleteReply = async (replyId: string) => {
-    if (!currentUser) return;
-    
-    Alert.alert(
-      'Delete Reply',
-      'Are you sure you want to delete this reply?',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Delete',
-          style: 'destructive',
-          onPress: async () => {
-            try {
-              const { data: { session } } = await supabase.auth.getSession();
-              const response = await fetch(
-                'https://vbgeyjtjfxvajhscqazh.supabase.co/functions/v1/0408d8eb-1712-4f66-8216-7df7919e1b84',
-                {
-                  method: 'POST',
-                  headers: { 
-                    'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${session?.access_token}`
-                  },
-                  body: JSON.stringify({ 
-                    replyId, 
-                    userId: currentUser.id,
-                    action: 'delete'
-                  })
-                }
-              );
-              
-              const data = await response.json();
-              if (data.success) {
-                setReplies(prev => prev.filter(r => r.id !== replyId));
-                onReplyCount?.(replies.length - 1);
-              } else {
-                Alert.alert('Error', 'Failed to delete reply');
-              }
-            } catch (error) {
-              console.error('Error deleting reply:', error);
-              Alert.alert('Error', 'Failed to delete reply');
-            }
-          }
+  const handleDeleteReply = async (replyId: string) => {
+    Alert.alert('Delete Reply', 'Are you sure you want to delete this reply?', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Delete', style: 'destructive', onPress: async () => {
+          const { error } = await supabase.from('replies').delete().eq('id', replyId);
+          if (!error) fetchReplies();
         }
-      ]
-    );
+      }
+    ]);
   };
 
   return (
     <View style={styles.container}>
-      <TouchableOpacity 
-        style={styles.toggleButton} 
-        onPress={() => setShowReplies(!showReplies)}
-      >
-        <Text style={styles.toggleText}>
-          {showReplies ? 'Hide' : 'Show'} replies ({replies.length})
-        </Text>
-        <Ionicons 
-          name={showReplies ? 'chevron-up' : 'chevron-down'} 
-          size={16} 
-          color="#666" 
-        />
+      <TouchableOpacity onPress={() => setShowReplies(!showReplies)}>
+        <Text style={styles.toggle}>{showReplies ? 'Hide Replies' : 'View Replies'}</Text>
       </TouchableOpacity>
 
       {showReplies && (
-        <View style={styles.repliesContainer}>
+        <View style={styles.replyContainer}>
           {replies.map((reply) => (
-            <View key={reply.id} style={styles.replyContainer}>
+            <View key={reply.id} style={styles.replyItem}>
               <View style={styles.replyHeader}>
                 <Text style={styles.username}>{reply.users?.username || 'User'}</Text>
+                <Text style={styles.timestamp}>{new Date(reply.created_at).toLocaleString()}</Text>
+              </View>
+              <View style={styles.replyContentRow}>
+                <Text style={styles.replyText}>{reply.content}</Text>
                 {currentUser?.id === reply.user_id && (
-                  <TouchableOpacity onPress={() => deleteReply(reply.id)}>
-                    <Ionicons name="trash-outline" size={14} color="#666" />
+                  <TouchableOpacity onPress={() => handleDeleteReply(reply.id)}>
+                    <Ionicons name="trash" size={16} color="red" />
                   </TouchableOpacity>
                 )}
               </View>
-              <Text style={styles.replyText}>{reply.content}</Text>
             </View>
           ))}
-          
-          {currentUser && (
-            <View style={styles.addReplyContainer}>
-              <TextInput
-                style={styles.replyInput}
-                placeholder="Add a reply..."
-                placeholderTextColor="#666"
-                value={newReply}
-                onChangeText={setNewReply}
-              />
-              <TouchableOpacity 
-                style={[styles.addButton, !newReply.trim() && styles.disabledButton]} 
-                onPress={addReply}
-                disabled={!newReply.trim()}
-              >
-                <Ionicons name="send" size={14} color={newReply.trim() ? "#000" : "#666"} />
-              </TouchableOpacity>
-            </View>
-          )}
+
+          <View style={styles.inputRow}>
+            <TextInput
+              value={newReply}
+              onChangeText={setNewReply}
+              placeholder="Write a reply..."
+              style={styles.input}
+              placeholderTextColor="#888"
+            />
+            <TouchableOpacity onPress={handlePostReply} style={styles.sendButton}>
+              <Ionicons name="send" size={18} color="#fff" />
+            </TouchableOpacity>
+          </View>
         </View>
       )}
     </View>
@@ -191,16 +113,60 @@ export default function ReplySection({ commentId, onReplyCount }: ReplySectionPr
 }
 
 const styles = StyleSheet.create({
-  container: { marginTop: 8 },
-  toggleButton: { flexDirection: 'row', alignItems: 'center', paddingVertical: 4 },
-  toggleText: { color: '#666', fontSize: 12, marginRight: 4 },
-  repliesContainer: { marginLeft: 16, marginTop: 8 },
-  replyContainer: { paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: '#222' },
-  replyHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 2 },
-  username: { color: '#FF6B6B', fontSize: 11, fontWeight: 'bold' },
-  replyText: { color: '#fff', fontSize: 12 },
-  addReplyContainer: { flexDirection: 'row', marginTop: 8, alignItems: 'center' },
-  replyInput: { flex: 1, backgroundColor: '#222', borderRadius: 15, paddingHorizontal: 12, paddingVertical: 6, color: '#fff', fontSize: 12 },
-  addButton: { backgroundColor: '#FF6B6B', borderRadius: 12, padding: 6, marginLeft: 6 },
-  disabledButton: { backgroundColor: '#333' }
+  container: {
+    marginTop: 6,
+  },
+  toggle: {
+    color: '#4a90e2',
+    fontSize: 13,
+  },
+  replyContainer: {
+    marginTop: 6,
+    paddingLeft: 10,
+  },
+  replyItem: {
+    marginBottom: 8,
+    padding: 8,
+    backgroundColor: '#f2f2f2',
+    borderRadius: 6,
+  },
+  replyHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginBottom: 2,
+  },
+  replyContentRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  username: {
+    fontWeight: 'bold',
+    fontSize: 12,
+  },
+  timestamp: {
+    fontSize: 10,
+    color: '#777',
+  },
+  replyText: {
+    fontSize: 13,
+    flex: 1,
+  },
+  inputRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 8,
+  },
+  input: {
+    flex: 1,
+    backgroundColor: '#eee',
+    padding: 8,
+    borderRadius: 16,
+    marginRight: 8,
+  },
+  sendButton: {
+    backgroundColor: '#4a90e2',
+    padding: 8,
+    borderRadius: 16,
+  },
 });

@@ -2,18 +2,18 @@ import React, { useState } from 'react';
 import { View, Text, TouchableOpacity, Image, StyleSheet, Alert } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
-import { supabase } from '@/app/lib/supabase';
+import { supabase } from '@/lib/supabase';
 
 interface ProfileImageUploadProps {
-  currentImageUrl?: string;
-  onImageUploaded: (url: string) => void;
+  avatarUrl?: string;
+  onUpload: (url: string) => void;
   size?: number;
 }
 
-export default function ProfileImageUpload({ 
-  currentImageUrl, 
-  onImageUploaded, 
-  size = 120 
+export default function ProfileImageUpload({
+  avatarUrl,
+  onUpload,
+  size = 120,
 }: ProfileImageUploadProps) {
   const [uploading, setUploading] = useState(false);
   const [previewUri, setPreviewUri] = useState<string | null>(null);
@@ -45,71 +45,63 @@ export default function ProfileImageUpload({
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) throw new Error('No user found');
 
-      // Convert URI to blob
-      const response = await fetch(uri);
-      const blob = await response.blob();
+      import * as FileSystem from 'expo-file-system';
+
+      const fileData = await FileSystem.readAsStringAsync(uri, { encoding: FileSystem.EncodingType.Base64 });
+      const blob = Buffer.from(fileData, 'base64');
+
       const fileName = `${user.id}-${Date.now()}.jpg`;
       const filePath = `${user.id}/${fileName}`;
 
-      // Upload to storage with user ID in path
-      const { data: uploadData, error: uploadError } = await supabase.storage
-        .from('artwork-images')
+      const { error: uploadError } = await supabase.storage
+        .from('avatars') // 🔁 your actual profile pic bucket
         .upload(filePath, blob, {
           cacheControl: '3600',
-          upsert: true
+          upsert: true,
+          contentType: 'image/jpeg',
+          duplex: 'half',
         });
 
-      if (uploadError) {
-        console.error('Storage upload error:', uploadError);
-        throw uploadError;
-      }
+      if (uploadError) throw uploadError;
 
-      // Get public URL
-      const { data: { publicUrl } } = supabase.storage
-        .from('artwork-images')
+      const { data: urlData } = supabase
+        .storage
+        .from('avatars')
         .getPublicUrl(filePath);
 
-      console.log('Public URL:', publicUrl);
+      const publicUrl = urlData.publicUrl;
 
-      // Update user profile with new avatar URL
       const { error: updateError } = await supabase
-        .from('users')
-        .update({
-          avatar_url: publicUrl,
-          updated_at: new Date().toISOString()
-        })
+        .from('profiles')
+        .update({ avatar_url: publicUrl })
         .eq('id', user.id);
 
-      if (updateError) {
-        console.error('Profile update error:', updateError);
-        throw updateError;
-      }
+      if (updateError) throw updateError;
 
-      onImageUploaded(publicUrl);
+      onUpload(publicUrl);
       setPreviewUri(null);
-      
       Alert.alert('Success', 'Profile picture updated successfully');
     } catch (error: any) {
       console.error('Upload error:', error);
-      Alert.alert('Error', error.message || 'Failed to upload image');
+      Alert.alert('Error', error?.message || JSON.stringify(error));
       setPreviewUri(null);
     } finally {
       setUploading(false);
     }
   };
 
-  const displayImage = previewUri || currentImageUrl;
+  const displayImage = previewUri || avatarUrl;
 
   return (
-    <TouchableOpacity 
-      style={[styles.container, { width: size, height: size }]} 
+    <TouchableOpacity
+      style={[styles.container, { width: size, height: size }]}
       onPress={pickImage}
       disabled={uploading}
     >
       {displayImage ? (
-        <Image 
-          source={{ uri: displayImage }} 
-          style={[styles.image, { width: size, height: size, borderRadius: size / 2 }]} 
+        <Image
+          source={{ uri: displayImage }}
+          style={[styles.image, { width: size, height: size, borderRadius: size / 2 }]}
         />
       ) : (
         <View style={[styles.placeholder, { width: size, height: size, borderRadius: size / 2 }]}>
@@ -117,7 +109,7 @@ export default function ProfileImageUpload({
         </View>
       )}
       <View style={styles.editButton}>
-        <Ionicons name={uploading ? "hourglass" : "camera"} size={16} color="white" />
+        <Ionicons name={uploading ? 'hourglass' : 'camera'} size={16} color="white" />
       </View>
       {uploading && (
         <View style={[styles.uploadingOverlay, { width: size, height: size, borderRadius: size / 2 }]}>

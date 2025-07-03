@@ -1,4 +1,7 @@
 // app/imageexpandview.tsx
+export const options = {
+  href: null, // Hides from tab bar
+};
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { View, Image, StyleSheet, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';

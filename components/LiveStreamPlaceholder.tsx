@@ -1,53 +1,147 @@
-import React, { useState } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, Alert, Modal } from 'react-native';
+import React, { useState, useEffect } from 'react';
+import { View, Text, StyleSheet, Alert, ActivityIndicator } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import CameraView from './CameraView';
+import { supabase } from '@/lib/supabase';
+import { Room, Track, RemoteParticipant } from 'livekit-client';
+import { ParticipantView } from '@livekit/react-native';
 
-interface LiveStreamPlaceholderProps {
-  onStartLive: () => void;
+interface Props {
+  sessionId: string;
 }
 
-export default function LiveStreamPlaceholder({ onStartLive }: LiveStreamPlaceholderProps) {
-  const [showCamera, setShowCamera] = useState(false);
+export default function LiveStreamPlaceholder({ sessionId }: Props) {
+  const [room, setRoom] = useState<Room | null>(null);
+  const [remoteParticipants, setRemoteParticipants] = useState<RemoteParticipant[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [hasAccess, setHasAccess] = useState(false);
+  const [isHost, setIsHost] = useState(false);
 
-  const handleStartLive = () => {
-    setShowCamera(true);
+  useEffect(() => {
+    const init = async () => {
+      try {
+        const { data: session } = await supabase
+          .from('classroom_sessions')
+          .select('instructor_id, is_paid, price')
+          .eq('id', sessionId)
+          .single();
+
+        const { data: { user } } = await supabase.auth.getUser();
+        if (!user || !session) {
+          Alert.alert('Error', 'User or session not found');
+          return;
+        }
+
+        const owner = user.id === session.instructor_id;
+        setIsHost(owner);
+
+        if (!session.is_paid || owner) {
+          setHasAccess(true);
+        } else {
+          const { data: payment } = await supabase
+            .from('classroom_payments')
+            .select('id')
+            .eq('user_id', user.id)
+            .eq('session_id', sessionId)
+            .maybeSingle();
+
+          if (payment) {
+            setHasAccess(true);
+          } else {
+            Alert.alert('Payment Required', `This class costs $${session.price}.`, [
+              {
+                text: 'Pay Now',
+                onPress: async () => {
+                  await supabase.from('classroom_payments').insert({
+                    user_id: user.id,
+                    session_id: sessionId,
+                    amount: session.price,
+                  });
+                  setHasAccess(true);
+                },
+              },
+              { text: 'Cancel', style: 'cancel' },
+            ]);
+          }
+        }
+      } catch (error) {
+        console.error('Init error:', error);
+        Alert.alert('Error', 'Failed to load session');
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    init();
+  }, [sessionId]);
+
+  useEffect(() => {
+    if (hasAccess && !loading) connectToRoom();
+
+    return () => {
+      if (room) {
+        if (isHost) {
+          supabase.from('classroom_sessions').update({ is_live: false }).eq('id', sessionId);
+        }
+        room.disconnect();
+      }
+    };
+  }, [hasAccess, loading]);
+
+  const connectToRoom = async () => {
+    const tokenRes = await fetch(`https://canvas-cove.supabase.co/functions/v1/get-token?room=${sessionId}&identity=canvas_user`);
+    const { token } = await tokenRes.json();
+
+    const room = new Room();
+    await room.connect('wss://canvas-cove-gp9yfxen.livekit.cloud', token);
+    setRoom(room);
+
+    if (isHost) {
+      await room.localParticipant.setCameraEnabled(true);
+      await supabase.from('classroom_sessions').update({ is_live: true }).eq('id', sessionId);
+    } else {
+      await supabase.rpc('increment_viewer_count', { session_id_input: sessionId });
+
+      const updateRemoteParticipants = () => {
+        const remotes = Array.from(room.remoteParticipants.values());
+        setRemoteParticipants(remotes);
+      };
+
+      updateRemoteParticipants(); // initial
+      room.on(Room.events.participantConnected, updateRemoteParticipants);
+      room.on(Room.events.participantDisconnected, updateRemoteParticipants);
+    }
   };
 
-  const handleCloseCamera = () => {
-    setShowCamera(false);
-  };
-
-  const handleLiveStreamStart = () => {
-    onStartLive();
-    setShowCamera(false);
-  };
+  if (loading || !hasAccess) {
+    return (
+      <View style={styles.centered}>
+        <ActivityIndicator size="large" color="#fff" />
+        <Text style={styles.text}>Loading session...</Text>
+      </View>
+    );
+  }
 
   return (
     <View style={styles.container}>
-      <View style={styles.cameraPlaceholder}>
-        <Ionicons name="videocam" size={64} color="#666" />
-        <Text style={styles.placeholderText}>Camera Preview</Text>
-        <Text style={styles.subText}>Live streaming will appear here</Text>
-      </View>
-      
-      <View style={styles.controls}>
-        <TouchableOpacity style={styles.liveButton} onPress={handleStartLive}>
-          <Ionicons name="radio" size={24} color="#fff" />
-          <Text style={styles.liveButtonText}>Start Live Stream</Text>
-        </TouchableOpacity>
-      </View>
-
-      <Modal
-        visible={showCamera}
-        animationType="slide"
-        presentationStyle="fullScreen"
-      >
-        <CameraView
-          onStartLive={handleLiveStreamStart}
-          onClose={handleCloseCamera}
+      {isHost ? (
+        <ParticipantView
+          participant={room?.localParticipant}
+          style={styles.video}
         />
-      </Modal>
+      ) : remoteParticipants.length > 0 ? (
+        remoteParticipants.map((p, idx) => (
+          <ParticipantView
+            key={idx}
+            participant={p}
+            style={styles.video}
+          />
+        ))
+      ) : (
+        <View style={styles.centered}>
+          <Ionicons name="videocam" size={64} color="#666" />
+          <Text style={styles.text}>Waiting for host...</Text>
+        </View>
+      )}
     </View>
   );
 }
@@ -57,40 +151,18 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: '#000',
   },
-  cameraPlaceholder: {
+  video: {
+    width: '100%',
+    height: '100%',
+  },
+  centered: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#111',
-    margin: 20,
-    borderRadius: 15,
   },
-  placeholderText: {
-    color: '#666',
-    fontSize: 18,
-    fontWeight: '600',
-    marginTop: 15,
-  },
-  subText: {
-    color: '#444',
-    fontSize: 14,
-    marginTop: 5,
-  },
-  controls: {
-    padding: 20,
-  },
-  liveButton: {
-    backgroundColor: '#FF4444',
-    borderRadius: 25,
-    padding: 15,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 10,
-  },
-  liveButtonText: {
+  text: {
     color: '#fff',
-    fontSize: 18,
-    fontWeight: '600',
+    fontSize: 16,
+    marginTop: 10,
   },
 });

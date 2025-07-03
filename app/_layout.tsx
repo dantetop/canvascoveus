@@ -2,14 +2,17 @@ import { Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { View, TouchableOpacity, Dimensions } from 'react-native';
 import { useRouter, usePathname } from 'expo-router';
-import AuthGuard from '@/components/AuthGuard';
-import { ThemeProvider, useTheme } from '@/components/ThemeSettings';
+import AuthGuard from '@components/AuthGuard';
+import { ThemeProvider, useTheme } from '@components/ThemeSettings';
+import { useEffect, useState } from 'react';
+import { supabase } from '@/lib/supabase';
 
 function TabsLayout() {
   const router = useRouter();
   const pathname = usePathname();
   const { colors } = useTheme();
   const screenWidth = Dimensions.get('window').width;
+  const [hasUnseen, setHasUnseen] = useState(false);
 
   const headerIcons = [
     { name: 'cart', route: '/marketplace', size: 24 },
@@ -18,6 +21,38 @@ function TabsLayout() {
     { name: 'school', route: '/classroom', size: 24 },
     { name: 'add-circle', route: '/create', size: 28, special: true }
   ];
+
+  useEffect(() => {
+    let subscription: any;
+
+    const fetchUnseenNotifications = async () => {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) return;
+
+      const { data } = await supabase
+        .from('notifications')
+        .select('id')
+        .eq('user_id', user.id)
+        .eq('seen', false);
+
+      setHasUnseen(data?.length > 0);
+
+      subscription = supabase
+        .channel('notifications-channel')
+        .on(
+          'postgres_changes',
+          { event: '*', schema: 'public', table: 'notifications' },
+          () => fetchUnseenNotifications()
+        )
+        .subscribe();
+    };
+
+    fetchUnseenNotifications();
+
+    return () => {
+      if (subscription) supabase.removeChannel(subscription);
+    };
+  }, []);
 
   return (
     <Tabs
@@ -82,14 +117,38 @@ function TabsLayout() {
       <Tabs.Screen name="explore" options={{ title: '', tabBarIcon: ({ color, size }) => (<Ionicons name="earth" size={size} color={color} />) }} />
       <Tabs.Screen name="profile" options={{ title: '', tabBarIcon: ({ color, size }) => (<Ionicons name="person-circle" size={size + 8} color={color} />) }} />
       <Tabs.Screen name="messages" options={{ title: '', tabBarIcon: ({ color, size }) => (<Ionicons name="chatbubble" size={size} color={color} />) }} />
-      <Tabs.Screen name="notifications" options={{ title: '', tabBarIcon: ({ color, size }) => (<Ionicons name="notifications" size={size} color={color} />) }} />
-      <Tabs.Screen name="index" options={{ href: null }} />
-      <Tabs.Screen name="classroom" options={{ href: null }} />
-      <Tabs.Screen name="marketplace" options={{ href: null }} />
-      <Tabs.Screen name="create" options={{ href: null }} />
+      <Tabs.Screen
+        name="notifications"
+        options={{
+          title: '',
+          tabBarIcon: ({ color, size }) => (
+            <View>
+              <Ionicons name="notifications" size={size} color={color} />
+              {hasUnseen && (
+                <View style={{
+                  position: 'absolute',
+                  top: -2,
+                  right: -2,
+                  width: 10,
+                  height: 10,
+                  borderRadius: 5,
+                  backgroundColor: 'red',
+                }} />
+              )}
+            </View>
+          ),
+        }}
+      />
+      <Tabs.Screen name="index" options={{ href: null }}/>
+      <Tabs.Screen name="classroom" options={{ href: null }}/>
+      <Tabs.Screen name="marketplace" options={{ href: null }}/>
+      <Tabs.Screen name="create" options={{ href: null }}/>
       <Tabs.Screen name="auth" options={{ href: null }} />
       <Tabs.Screen name="conversation" options={{ href: null }} />
       <Tabs.Screen name="user-profile" options={{ href: null }} />
+      <Tabs.Screen name="create-message" options={{ href: null }} />
+      <Tabs.Screen name="imageexpandview" options={{ href: null }} />
+      <Tabs.Screen name="classroom/[id]" options={{ href: null }} />
     </Tabs>
   );
 }

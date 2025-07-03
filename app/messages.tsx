@@ -1,235 +1,134 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, Alert } from 'react-native';
+import { View, Text, FlatList, TouchableOpacity, ActivityIndicator, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { supabase } from '@/app/lib/supabase';
 import { useRouter } from 'expo-router';
-import CreateMessageModal from '@/components/CreateMessageModal';
+import { supabase } from '@/lib/supabase';
+import { useTheme } from '@components/ThemeSettings';
 
 interface Conversation {
   id: string;
-  participant_id: string;
-  participant_name: string;
-  participant_avatar?: string;
+  is_group: boolean;
+  title?: string;
   last_message?: string;
-  last_message_time?: string;
-  unread_count: number;
+  updated_at: string;
+  participants: {
+    id: string;
+    name: string;
+    avatar_url?: string;
+  }[];
 }
 
-export default function Messages() {
-  const [searchText, setSearchText] = useState('');
+
+import { TextInput } from 'react-native';
+
+export default function MessagesScreen() {
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchResults, setSearchResults] = useState<any[]>([]);
+
+  const { colors } = useTheme();
+  const router = useRouter();
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [loading, setLoading] = useState(true);
-  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
-  const [showCreateModal, setShowCreateModal] = useState(false);
-  const router = useRouter();
 
-  useEffect(() => {
-    fetchCurrentUser();
+  
+useEffect(() => {
+  if (searchQuery.length > 1) {
+    const searchUsers = async () => {
+      const { data, error } = await supabase
+        .from('profiles')
+        .select('id, name, avatar_url')
+        .ilike('name', `%${searchQuery}%`);
+
+      if (!error) setSearchResults(data || []);
+    };
+    searchUsers();
+  } else {
+    setSearchResults([]);
+  }
+
+    fetchConversations();
+
+    const channel = supabase
+      .channel('messages-thread')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'messages' }, () => {
+        fetchConversations();
+      })
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
   }, []);
 
-  useEffect(() => {
-    if (currentUserId) {
-      fetchConversations();
-    }
-  }, [currentUserId]);
-
-  const fetchCurrentUser = async () => {
-    try {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (user) {
-        setCurrentUserId(user.id);
-      }
-    } catch (error) {
-      console.error('Error fetching user:', error);
-    }
-  };
-
   const fetchConversations = async () => {
-    if (!currentUserId) return;
-    
-    try {
-      const { data, error } = await supabase
-        .from('conversations')
-        .select(`
-          id,
-          participant1_id,
-          participant2_id,
-          updated_at
-        `)
-        .or(`participant1_id.eq.${currentUserId},participant2_id.eq.${currentUserId}`)
-        .order('updated_at', { ascending: false });
-
-      if (error) {
-        console.error('Error loading conversations:', error);
-        setLoading(false);
-        return;
-      }
-
-      const conversationsWithDetails = await Promise.all(
-        data.map(async (conv) => {
-          const participantId = conv.participant1_id === currentUserId 
-            ? conv.participant2_id 
-            : conv.participant1_id;
-          
-          if (!participantId) {
-            return null;
-          }
-
-          try {
-            const { data: userData, error: userError } = await supabase
-              .from('users')
-              .select('username, avatar_url')
-              .eq('id', participantId)
-              .single();
-
-            if (userError) {
-              console.error('Error loading participant info:', userError);
-              return null;
-            }
-
-            const { data: lastMessageData } = await supabase
-              .from('messages')
-              .select('content, created_at')
-              .eq('conversation_id', conv.id)
-              .order('created_at', { ascending: false })
-              .limit(1)
-              .single();
-            
-            return {
-              id: conv.id,
-              participant_id: participantId,
-              participant_name: userData?.username || 'Unknown User',
-              participant_avatar: userData?.avatar_url,
-              last_message: lastMessageData?.content || 'No messages yet',
-              last_message_time: lastMessageData?.created_at ? formatTime(lastMessageData.created_at) : '',
-              unread_count: 0
-            };
-          } catch (error) {
-            console.error('Error processing conversation:', error);
-            return null;
-          }
-        })
-      );
-
-      const validConversations = conversationsWithDetails.filter(conv => conv !== null) as Conversation[];
-      setConversations(validConversations);
-    } catch (error) {
-      console.error('Error fetching conversations:', error);
-    } finally {
-      setLoading(false);
-    }
+    setLoading(true);
+    const { data, error } = await supabase.rpc('get_user_conversations');
+    if (error) console.error('Fetch error:', error);
+    else setConversations(data || []);
+    setLoading(false);
   };
 
-  const formatTime = (timestamp: string) => {
-    const date = new Date(timestamp);
-    const now = new Date();
-    const diff = now.getTime() - date.getTime();
-    const minutes = Math.floor(diff / 60000);
-    const hours = Math.floor(diff / 3600000);
-    const days = Math.floor(diff / 86400000);
-
-    if (minutes < 60) return `${minutes}m`;
-    if (hours < 24) return `${hours}h`;
-    return `${days}d`;
+  const openConversation = (id: string) => {
+    router.push(`/conversation?id=${id}`);
   };
-
-  const openConversation = async (participantId: string, participantName: string) => {
-    if (!currentUserId || !participantId) return;
-    
-    try {
-      const response = await fetch(
-        'https://vbgeyjtjfxvajhscqazh.supabase.co/functions/v1/5ef9cb38-5489-44b6-b614-094d77d4de7b',
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${(await supabase.auth.getSession()).data.session?.access_token}`
-          },
-          body: JSON.stringify({
-            participant1_id: currentUserId,
-            participant2_id: participantId
-          })
-        }
-      );
-
-      const result = await response.json();
-      if (result.conversation_id) {
-        router.push(`/conversation?id=${result.conversation_id}&name=${participantName}`);
-      }
-    } catch (error) {
-      Alert.alert('Error', 'Failed to open conversation');
-    }
-  };
-
-  const filteredConversations = conversations.filter(conv =>
-    conv.participant_name.toLowerCase().includes(searchText.toLowerCase())
-  );
 
   return (
-    <View style={styles.container}>
-      <View style={styles.header}>
-        <Text style={styles.title}>Messages</Text>
-        <TouchableOpacity 
-          style={styles.newMessageButton}
-          onPress={() => setShowCreateModal(true)}
-        >
-          <Ionicons name="create-outline" size={24} color="#fff" />
-        </TouchableOpacity>
-      </View>
-      
-      <View style={styles.searchContainer}>
-        <Ionicons name="search" size={20} color="#666" style={styles.searchIcon} />
-        <TextInput
-          style={styles.searchInput}
-          placeholder="Search conversations..."
-          placeholderTextColor="#666"
-          value={searchText}
-          onChangeText={setSearchText}
-        />
-      </View>
+    <View style={[styles.container, { backgroundColor: colors.background }]}> 
+      <Text style={[styles.header, { color: colors.text }]}>Messages</Text>
 
-      <ScrollView style={styles.conversationsList}>
-        {loading ? (
-          <Text style={styles.loadingText}>Loading conversations...</Text>
-        ) : filteredConversations.length === 0 ? (
-          <Text style={styles.emptyText}>No conversations yet</Text>
-        ) : (
-          filteredConversations.map((conversation) => (
-            <TouchableOpacity 
-              key={conversation.id} 
-              style={styles.conversationItem}
-              onPress={() => openConversation(conversation.participant_id, conversation.participant_name)}
-            >
-              <View style={styles.avatarContainer}>
-                <Text style={styles.avatar}>👤</Text>
-              </View>
-              
-              <View style={styles.conversationContent}>
-                <View style={styles.conversationHeader}>
-                  <Text style={styles.name}>{conversation.participant_name}</Text>
-                  <Text style={styles.time}>{conversation.last_message_time}</Text>
-                </View>
-                
-                <View style={styles.messageRow}>
-                  <Text style={styles.lastMessage} numberOfLines={1}>
-                    {conversation.last_message}
-                  </Text>
-                  {conversation.unread_count > 0 && (
-                    <View style={styles.unreadBadge}>
-                      <Text style={styles.unreadText}>{conversation.unread_count}</Text>
-                    </View>
-                  )}
-                </View>
-              </View>
-            </TouchableOpacity>
-          ))
-        )}
-      </ScrollView>
-
-      <CreateMessageModal 
-        visible={showCreateModal}
-        onClose={() => setShowCreateModal(false)}
+      <TextInput
+        style={{
+          backgroundColor: colors.card,
+          color: colors.text,
+          borderRadius: 10,
+          padding: 8,
+          marginBottom: 10,
+        }}
+        placeholder="Search users..."
+        placeholderTextColor={colors.textSecondary}
+        onChangeText={setSearchQuery}
+        value={searchQuery}
       />
+      {searchResults.length > 0 ? (
+        <FlatList
+          data={searchResults}
+          keyExtractor={(item) => item.id}
+          renderItem={({ item }) => (
+            <TouchableOpacity
+              style={styles.card}
+              onPress={() => router.push(`/create-message?to=${item.id}`)}
+            >
+              <Text style={[styles.title, { color: colors.text }]}>
+                {item.name}
+              </Text>
+            </TouchableOpacity>
+          )}
+        />
+      ) : loading ? (
+
+        <ActivityIndicator size="large" color={colors.primary} />
+      ) : (
+        <FlatList
+          data={conversations}
+          keyExtractor={(item) => item.id}
+          renderItem={({ item }) => (
+            <TouchableOpacity style={styles.card} onPress={() => openConversation(item.id)}>
+              <Text style={[styles.title, { color: colors.text }]}> 
+                {item.is_group ? item.title : item.participants.map(p => p.name).join(', ')}
+              </Text>
+              <Text style={styles.subtitle}>{item.last_message}</Text>
+              <Text style={styles.time}>{new Date(item.updated_at).toLocaleString()}</Text>
+            </TouchableOpacity>
+          )}
+        />
+      )}
+
+      <TouchableOpacity
+        style={[styles.fab, { backgroundColor: colors.primary }]}
+        onPress={() => router.push('/create-message')}
+      >
+        <Ionicons name="create" size={24} color="#fff" />
+      </TouchableOpacity>
     </View>
   );
 }
@@ -237,118 +136,43 @@ export default function Messages() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#000',
-    padding: 20,
+    padding: 16,
   },
   header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 20,
-  },
-  title: {
-    fontSize: 28,
+    fontSize: 24,
     fontWeight: 'bold',
-    color: '#fff',
-  },
-  newMessageButton: {
-    backgroundColor: '#FF6B6B',
-    borderRadius: 20,
-    padding: 8,
-  },
-  searchContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#111',
-    borderRadius: 12,
-    paddingHorizontal: 16,
-    marginBottom: 20,
-  },
-  searchIcon: {
-    marginRight: 12,
-  },
-  searchInput: {
-    flex: 1,
-    color: '#fff',
-    fontSize: 16,
-    paddingVertical: 12,
-  },
-  conversationsList: {
-    flex: 1,
-  },
-  loadingText: {
-    color: '#666',
-    textAlign: 'center',
-    marginTop: 50,
-    fontSize: 16,
-  },
-  emptyText: {
-    color: '#666',
-    textAlign: 'center',
-    marginTop: 50,
-    fontSize: 16,
-  },
-  conversationItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#111',
-    borderRadius: 12,
-    padding: 16,
     marginBottom: 12,
   },
-  avatarContainer: {
-    width: 50,
-    height: 50,
-    borderRadius: 25,
-    backgroundColor: '#FF6B6B',
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginRight: 16,
+  card: {
+    padding: 12,
+    marginBottom: 10,
+    borderRadius: 10,
+    elevation: 1,
+    backgroundColor: '#eee',
   },
-  avatar: {
-    fontSize: 24,
+  title: {
+    fontSize: 18,
+    fontWeight: 'bold',
   },
-  conversationContent: {
-    flex: 1,
-  },
-  conversationHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 4,
-  },
-  name: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: '#fff',
+  subtitle: {
+    fontSize: 14,
+    marginTop: 4,
+    color: '#666',
   },
   time: {
     fontSize: 12,
-    color: '#666',
+    color: '#aaa',
+    marginTop: 2,
   },
-  messageRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
+  fab: {
+    position: 'absolute',
+    bottom: 20,
+    right: 20,
+    width: 56,
+    height: 56,
+    borderRadius: 28,
     alignItems: 'center',
-  },
-  lastMessage: {
-    fontSize: 14,
-    color: '#666',
-    flex: 1,
-    marginRight: 8,
-  },
-  unreadBadge: {
-    backgroundColor: '#FF6B6B',
-    borderRadius: 10,
-    minWidth: 20,
-    height: 20,
     justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: 6,
-  },
-  unreadText: {
-    color: '#fff',
-    fontSize: 12,
-    fontWeight: 'bold',
+    elevation: 4,
   },
 });

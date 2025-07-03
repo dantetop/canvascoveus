@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, ScrollView } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import CreateModal from '@/components/CreateModal';
-import LiveStreamPlaceholder from '@/components/LiveStreamPlaceholder';
+import CreateModal from '@components/CreateModal';
+import LiveStreamPlaceholder from '@components/LiveStreamPlaceholder';
 
 export default function Create() {
   const [modalVisible, setModalVisible] = useState(false);

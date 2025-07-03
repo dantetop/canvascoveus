@@ -1,17 +1,21 @@
+
 import React, { useState, useEffect } from 'react';
 import { View, StyleSheet } from 'react-native';
-import { supabase } from './lib/supabase';
-import { useTheme } from '@/components/ThemeSettings';
-import UserProfile from '../components/UserProfile';
-import AuthGuard from '../components/AuthGuard';
+import { supabase } from '@/lib/supabase';
+import { useTheme } from '@components/ThemeSettings';
+import UserProfile from '@components/UserProfile';
+import AuthGuard from '@components/AuthGuard';
+import { useFocusEffect } from 'expo-router';
 
 export default function ProfileScreen() {
   const { colors } = useTheme();
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
 
-  useEffect(() => {
-    getCurrentUser();
-  }, []);
+  useFocusEffect(
+    React.useCallback(() => {
+      getCurrentUser();
+    }, [])
+  );
 
   const getCurrentUser = async () => {
     try {

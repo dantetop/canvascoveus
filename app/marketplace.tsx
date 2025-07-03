@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, ScrollView, StyleSheet, TouchableOpacity, Image, Alert } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { supabase } from '@/app/lib/supabase';
-import { useTheme } from '@/components/ThemeSettings';
+import { supabase } from '@/lib/supabase';
+import { useTheme } from '@components/ThemeSettings';
 
 interface MarketplaceItem {
   id: string;

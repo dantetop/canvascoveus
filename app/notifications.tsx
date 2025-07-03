@@ -1,163 +1,73 @@
-import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
-import { supabase } from '@/app/lib/supabase';
+import React, { useEffect, useState } from 'react';
+import { View, Text, FlatList, TouchableOpacity, StyleSheet } from 'react-native';
+import { useTheme } from '@components/ThemeSettings';
+import { supabase } from '@/lib/supabase';
+import { useRouter } from 'expo-router';
 
-interface Notification {
+interface NotificationItem {
   id: string;
-  type: string;
-  user_id: string;
-  target_user_id: string;
+  type: 'comment' | 'reply' | 'message';
   content: string;
-  read: boolean;
+  seen: boolean;
   created_at: string;
-  users?: {
-    username: string;
-  };
 }
 
-export default function Notifications() {
-  const [notifications, setNotifications] = useState<Notification[]>([]);
-  const [loading, setLoading] = useState(true);
+export default function NotificationsScreen() {
+  const { colors } = useTheme();
+  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+  const router = useRouter();
 
   useEffect(() => {
-    loadNotifications();
+    fetchNotifications();
   }, []);
 
-  const loadNotifications = async () => {
-    try {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) return;
+  const fetchNotifications = async () => {
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) return;
 
-      const { data, error } = await supabase
-        .from('notifications')
-        .select(`
-          *,
-          users!notifications_user_id_fkey(username)
-        `)
-        .eq('target_user_id', user.id)
-        .order('created_at', { ascending: false });
+    const { data, error } = await supabase
+      .from('notifications')
+      .select('*')
+      .eq('user_id', user.id)
+      .order('created_at', { ascending: false });
 
-      if (error) throw error;
-      setNotifications(data || []);
-    } catch (error) {
-      console.error('Error loading notifications:', error);
-      Alert.alert('Error', 'Failed to load notifications');
-    } finally {
-      setLoading(false);
+    if (!error && data) {
+      setNotifications(data);
+      markAllAsSeen(data);
     }
   };
 
-  const markAsRead = async (notificationId: string) => {
-    try {
-      const { error } = await supabase
-        .from('notifications')
-        .update({ read: true })
-        .eq('id', notificationId);
+  const markAllAsSeen = async (notifs: NotificationItem[]) => {
+    const unseen = notifs.filter(n => !n.seen);
+    if (unseen.length === 0) return;
 
-      if (error) throw error;
-      
-      setNotifications(prev => 
-        prev.map(n => n.id === notificationId ? { ...n, read: true } : n)
-      );
-    } catch (error) {
-      console.error('Error marking notification as read:', error);
+    const ids = unseen.map(n => n.id);
+    await supabase.from('notifications').update({ seen: true }).in('id', ids);
+  };
+
+  const handleNotificationPress = (notification: NotificationItem) => {
+    if (notification.type === 'message') {
+      router.push('/messages');
+    } else {
+      router.push(`/imageexpandview/${notification.id}`);
     }
   };
 
-  const getNotificationIcon = (type: string) => {
-    switch (type) {
-      case 'like': return 'heart';
-      case 'comment': return 'chatbubble';
-      case 'follow': return 'person-add';
-      case 'mention': return 'at';
-      default: return 'notifications';
-    }
-  };
-
-  const getNotificationColor = (type: string) => {
-    switch (type) {
-      case 'like': return '#FF6B6B';
-      case 'comment': return '#4ECDC4';
-      case 'follow': return '#45B7D1';
-      case 'mention': return '#96CEB4';
-      default: return '#FECA57';
-    }
-  };
-
-  const formatTime = (dateString: string) => {
-    const date = new Date(dateString);
-    const now = new Date();
-    const diff = now.getTime() - date.getTime();
-    
-    const minutes = Math.floor(diff / 60000);
-    const hours = Math.floor(diff / 3600000);
-    const days = Math.floor(diff / 86400000);
-    
-    if (minutes < 60) return `${minutes}m ago`;
-    if (hours < 24) return `${hours}h ago`;
-    return `${days}d ago`;
-  };
-
-  if (loading) {
-    return (
-      <View style={styles.container}>
-        <Text style={styles.title}>Notifications</Text>
-        <View style={styles.loadingContainer}>
-          <Text style={styles.loadingText}>Loading...</Text>
-        </View>
-      </View>
-    );
-  }
+  const renderItem = ({ item }: { item: NotificationItem }) => (
+    <TouchableOpacity onPress={() => handleNotificationPress(item)} style={[styles.card, { backgroundColor: item.seen ? colors.card : '#fdf4f4' }]}>
+      <Text style={[styles.text, { color: colors.text }]}>[{item.type}] {item.content}</Text>
+      <Text style={[styles.date, { color: colors.textSecondary }]}>{new Date(item.created_at).toLocaleString()}</Text>
+    </TouchableOpacity>
+  );
 
   return (
-    <View style={styles.container}>
-      <Text style={styles.title}>Notifications</Text>
-      
-      <ScrollView style={styles.notificationsList}>
-        {notifications.length === 0 ? (
-          <View style={styles.emptyContainer}>
-            <Ionicons name="notifications-outline" size={64} color="#333" />
-            <Text style={styles.emptyText}>No notifications yet</Text>
-          </View>
-        ) : (
-          notifications.map((notification) => (
-            <TouchableOpacity 
-              key={notification.id} 
-              style={[
-                styles.notificationItem,
-                !notification.read && styles.unreadItem
-              ]}
-              onPress={() => !notification.read && markAsRead(notification.id)}
-            >
-              <View style={[
-                styles.iconContainer, 
-                { backgroundColor: getNotificationColor(notification.type) }
-              ]}>
-                <Ionicons 
-                  name={getNotificationIcon(notification.type) as any} 
-                  size={20} 
-                  color="#fff" 
-                />
-              </View>
-              
-              <View style={styles.notificationContent}>
-                <Text style={styles.notificationText}>
-                  <Text style={styles.userName}>
-                    {notification.users?.username || 'Someone'}
-                  </Text>
-                  <Text style={styles.actionText}> {notification.content}</Text>
-                </Text>
-                <Text style={styles.timeText}>
-                  {formatTime(notification.created_at)}
-                </Text>
-              </View>
-              
-              {!notification.read && <View style={styles.unreadDot} />}
-            </TouchableOpacity>
-          ))
-        )}
-      </ScrollView>
+    <View style={[styles.container, { backgroundColor: colors.background }]}>
+      <FlatList
+        data={notifications}
+        keyExtractor={item => item.id}
+        renderItem={renderItem}
+        ListEmptyComponent={<Text style={{ textAlign: 'center', color: colors.textSecondary }}>No notifications yet.</Text>}
+      />
     </View>
   );
 }
@@ -165,83 +75,21 @@ export default function Notifications() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#000',
-    padding: 20,
+    padding: 10,
   },
-  title: {
-    fontSize: 28,
-    fontWeight: 'bold',
-    color: '#fff',
-    marginBottom: 20,
+  card: {
+    padding: 12,
+    marginVertical: 6,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#ccc'
   },
-  loadingContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
+  text: {
+    fontSize: 15,
+    fontWeight: '500'
   },
-  loadingText: {
-    color: '#666',
-    fontSize: 16,
-  },
-  emptyContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingTop: 100,
-  },
-  emptyText: {
-    color: '#666',
-    fontSize: 16,
-    marginTop: 16,
-  },
-  notificationsList: {
-    flex: 1,
-  },
-  notificationItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#111',
-    borderRadius: 12,
-    padding: 16,
-    marginBottom: 12,
-  },
-  unreadItem: {
-    backgroundColor: '#1a1a1a',
-    borderLeftWidth: 3,
-    borderLeftColor: '#FF6B6B',
-  },
-  iconContainer: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginRight: 16,
-  },
-  notificationContent: {
-    flex: 1,
-  },
-  notificationText: {
-    fontSize: 14,
-    color: '#fff',
-    marginBottom: 4,
-  },
-  userName: {
-    fontWeight: '600',
-    color: '#FF6B6B',
-  },
-  actionText: {
-    color: '#fff',
-  },
-  timeText: {
+  date: {
     fontSize: 12,
-    color: '#666',
-  },
-  unreadDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: '#FF6B6B',
-    marginLeft: 8,
-  },
+    marginTop: 4
+  }
 });

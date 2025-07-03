@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { View, StyleSheet } from 'react-native';
-import { supabase } from '@/app/lib/supabase';
+import { supabase } from '@/lib/supabase';
 import { useRouter } from 'expo-router';
-import AuthForm from '@/components/AuthForm';
+import AuthForm from '@components/AuthForm';
 
 export default function AuthScreen() {
   const router = useRouter();

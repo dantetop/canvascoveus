@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { View, Text, TextInput, TouchableOpacity, StyleSheet, Alert, Image } from 'react-native';
-import { supabase } from '@/app/lib/supabase';
+import { supabase } from '@/lib/supabase';
 
 interface AuthFormProps {
   onAuthSuccess: () => void;
@@ -88,9 +88,9 @@ export default function AuthForm({ onAuthSuccess }: AuthFormProps) {
   return (
     <View style={styles.container}>
       <Image 
-        source={{ uri: 'https://d64gsuwffb70l.cloudfront.net/68507600754eb00ba6278ee6_1750180643188_d2caea15.png' }}
-        style={styles.logo}
-        resizeMode="contain"
+      source={require('../../assets/images/login-icon.png')}
+      style={styles.logo}
+      resizeMode="contain"
       />
       
       <Text style={styles.title}>{isLogin ? 'Login' : 'Create Account'}</Text>

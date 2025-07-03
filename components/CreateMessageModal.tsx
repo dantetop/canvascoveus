@@ -1,12 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, Modal, TouchableOpacity, TextInput, ScrollView, Alert } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { supabase } from '@/app/lib/supabase';
+import { supabase } from '@/lib/supabase';
 import { useRouter } from 'expo-router';
 
 interface User {
   id: string;
-  username: string;
+  name: string;
   avatar_url?: string;
 }
 
@@ -33,9 +33,7 @@ export default function CreateMessageModal({ visible, onClose }: CreateMessageMo
   const fetchCurrentUser = async () => {
     try {
       const { data: { user } } = await supabase.auth.getUser();
-      if (user) {
-        setCurrentUserId(user.id);
-      }
+      if (user) setCurrentUserId(user.id);
     } catch (error) {
       console.error('Error fetching user:', error);
     }
@@ -50,9 +48,9 @@ export default function CreateMessageModal({ visible, onClose }: CreateMessageMo
     setLoading(true);
     try {
       const { data, error } = await supabase
-        .from('users')
-        .select('id, username, avatar_url')
-        .ilike('username', `%${query}%`)
+        .from('profiles')
+        .select('id, name, avatar_url')
+        .ilike('name', `%${query}%`)
         .neq('id', currentUserId)
         .limit(10);
 
@@ -69,16 +67,14 @@ export default function CreateMessageModal({ visible, onClose }: CreateMessageMo
     }
   };
 
-  const startConversation = async (userId: string, username: string) => {
+  const startConversation = async (userId: string, name: string) => {
     if (!currentUserId) {
       Alert.alert('Error', 'User not authenticated');
       return;
     }
-    
+
     try {
-      console.log('Starting conversation with:', username);
       const session = await supabase.auth.getSession();
-      
       if (!session.data.session?.access_token) {
         Alert.alert('Error', 'Authentication required');
         return;
@@ -90,12 +86,12 @@ export default function CreateMessageModal({ visible, onClose }: CreateMessageMo
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            'Authorization': `Bearer ${session.data.session.access_token}`
+            'Authorization': `Bearer ${session.data.session.access_token}`,
           },
           body: JSON.stringify({
             userId1: currentUserId,
-            userId2: userId
-          })
+            userId2: userId,
+          }),
         }
       );
 
@@ -106,11 +102,9 @@ export default function CreateMessageModal({ visible, onClose }: CreateMessageMo
       }
 
       const result = await response.json();
-      console.log('Conversation result:', result);
-      
       if (result.conversationId) {
         onClose();
-        router.push(`/conversation?id=${result.conversationId}&name=${encodeURIComponent(username)}`);
+        router.push(`/conversation?id=${result.conversationId}&name=${encodeURIComponent(name)}`);
       } else {
         Alert.alert('Error', 'Failed to create conversation');
       }
@@ -153,19 +147,16 @@ export default function CreateMessageModal({ visible, onClose }: CreateMessageMo
             <Text style={styles.emptyText}>No users found</Text>
           ) : (
             users.map((user) => (
-              <TouchableOpacity 
-                key={user.id} 
+              <TouchableOpacity
+                key={user.id}
                 style={styles.userItem}
-                onPress={() => {
-                  console.log('User tapped:', user.username);
-                  startConversation(user.id, user.username);
-                }}
+                onPress={() => startConversation(user.id, user.name)}
                 activeOpacity={0.7}
               >
                 <View style={styles.avatarContainer}>
                   <Text style={styles.avatar}>👤</Text>
                 </View>
-                <Text style={styles.username}>{user.username}</Text>
+                <Text style={styles.username}>{user.name}</Text>
                 <Ionicons name="chevron-forward" size={20} color="#666" style={styles.chevron} />
               </TouchableOpacity>
             ))

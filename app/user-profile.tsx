@@ -1,6 +1,7 @@
+
 import React from 'react';
 import { View, StyleSheet, Text } from 'react-native';
-import { useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams, useFocusEffect } from 'expo-router';
 import UserProfile from '../components/UserProfile';
 import AuthGuard from '../components/AuthGuard';
 

@@ -1,13 +1,13 @@
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { supabase } from '@/app/lib/supabase';
+import { supabase } from '@/lib/supabase';
 import { useRouter } from 'expo-router';
-import { useTheme } from '@/components/ThemeSettings';
-import AccountSettings from '@/components/AccountSettings';
-import NotificationSettings from '@/components/NotificationSettings';
-import ThemeSettings from '@/components/ThemeSettings';
-import LanguageSettings from '@/components/LanguageSettings';
+import { useTheme } from '@components/ThemeSettings';
+import AccountSettings from '@components/AccountSettings';
+import NotificationSettings from '@components/NotificationSettings';
+import ThemeSettings from '@components/ThemeSettings';
+import LanguageSettings from '@components/LanguageSettings';
 
 export default function Settings() {
   const router = useRouter();

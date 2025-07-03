@@ -1,336 +1,166 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, Alert } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
-import { supabase } from '@/app/lib/supabase';
-import { useRouter, useLocalSearchParams } from 'expo-router';
+import React, { useEffect, useRef, useState } from 'react';
+import { View, Text, TextInput, TouchableOpacity, FlatList, KeyboardAvoidingView, Platform, StyleSheet } from 'react-native';
+import { useLocalSearchParams } from 'expo-router';
+import { supabase } from '@/lib/supabase';
+import { useTheme } from '@components/ThemeSettings';
 
 interface Message {
   id: string;
-  content: string;
   sender_id: string;
+  content: string;
   created_at: string;
   sender_name?: string;
+  avatar_url?: string;
 }
 
-export default function Conversation() {
+export default function ConversationScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const { colors } = useTheme();
   const [messages, setMessages] = useState<Message[]>([]);
   const [newMessage, setNewMessage] = useState('');
-  const [loading, setLoading] = useState(true);
-  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
-  const scrollViewRef = useRef<ScrollView>(null);
-  const router = useRouter();
-  const { id: conversationId, name: participantName } = useLocalSearchParams();
+  const [userId, setUserId] = useState<string | null>(null);
+  const flatListRef = useRef<FlatList>(null);
 
   useEffect(() => {
     fetchCurrentUser();
-  }, []);
+    fetchMessages();
 
-  useEffect(() => {
-    if (currentUserId && conversationId && typeof conversationId === 'string') {
-      fetchMessages();
-      const cleanup = setupRealtimeSubscription();
-      return cleanup;
-    }
-  }, [currentUserId, conversationId]);
+    const channel = supabase.channel('message-thread')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'messages', filter: `conversation_id=eq.${id}` }, () => {
+        fetchMessages();
+      })
+      .subscribe();
+
+    return () => supabase.removeChannel(channel);
+  }, [id]);
 
   const fetchCurrentUser = async () => {
-    try {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (user) {
-        setCurrentUserId(user.id);
-      }
-    } catch (error) {
-      console.error('Error fetching user:', error);
-    }
+    const { data: { user } } = await supabase.auth.getUser();
+    setUserId(user?.id || null);
   };
 
   const fetchMessages = async () => {
-    if (!conversationId || typeof conversationId !== 'string') {
-      setLoading(false);
-      return;
-    }
+    const { data, error } = await supabase
+      .from('messages')
+      .select(`*, profiles(name, avatar_url)`)  
+      .eq('conversation_id', id)
+      .order('created_at', { ascending: true });
 
-    try {
-      // First get messages
-      const { data: messagesData, error: messagesError } = await supabase
-        .from('messages')
-        .select('id, content, sender_id, created_at')
-        .eq('conversation_id', conversationId)
-        .order('created_at', { ascending: true });
-
-      if (messagesError) {
-        console.error('Error loading messages:', messagesError);
-        setLoading(false);
-        return;
-      }
-
-      // Then get user info for each unique sender
-      const senderIds = [...new Set(messagesData.map(msg => msg.sender_id))];
-      const { data: usersData, error: usersError } = await supabase
-        .from('users')
-        .select('id, username')
-        .in('id', senderIds);
-
-      if (usersError) {
-        console.error('Error loading users:', usersError);
-      }
-
-      // Combine messages with sender names
-      const messagesWithSender = messagesData.map(msg => ({
-        ...msg,
-        sender_name: usersData?.find(user => user.id === msg.sender_id)?.username || 'Unknown'
+    if (data) {
+      const formatted = data.map((msg) => ({
+        id: msg.id,
+        sender_id: msg.sender_id,
+        content: msg.content,
+        created_at: msg.created_at,
+        sender_name: msg.profiles?.name || 'Unknown',
+        avatar_url: msg.profiles?.avatar_url || '',
       }));
-
-      setMessages(messagesWithSender);
-    } catch (error) {
-      console.error('Error fetching messages:', error);
-    } finally {
-      setLoading(false);
+      setMessages(formatted);
     }
-  };
-
-  const setupRealtimeSubscription = () => {
-    if (!conversationId || typeof conversationId !== 'string') {
-      return () => {};
-    }
-
-    const subscription = supabase
-      .channel(`conversation-${conversationId}`)
-      .on(
-        'postgres_changes',
-        {
-          event: 'INSERT',
-          schema: 'public',
-          table: 'messages',
-          filter: `conversation_id=eq.${conversationId}`
-        },
-        async (payload) => {
-          const newMessage = payload.new as Message;
-          
-          // Fetch sender info for the new message
-          const { data: userData } = await supabase
-            .from('users')
-            .select('username')
-            .eq('id', newMessage.sender_id)
-            .single();
-            
-          const messageWithSender = {
-            ...newMessage,
-            sender_name: userData?.username || 'Unknown'
-          };
-          
-          setMessages(prev => [...prev, messageWithSender]);
-        }
-      )
-      .subscribe();
-
-    return () => {
-      subscription.unsubscribe();
-    };
   };
 
   const sendMessage = async () => {
-    if (!newMessage.trim() || !currentUserId || !conversationId || typeof conversationId !== 'string') return;
-
-    try {
-      const response = await fetch(
-        'https://vbgeyjtjfxvajhscqazh.supabase.co/functions/v1/89bd6e25-057f-49e6-8b39-8a5bb36288c5',
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${(await supabase.auth.getSession()).data.session?.access_token}`
-          },
-          body: JSON.stringify({
-            conversation_id: conversationId,
-            sender_id: currentUserId,
-            content: newMessage.trim()
-          })
-        }
-      );
-
-      if (response.ok) {
-        setNewMessage('');
-        // Message will be added via realtime subscription
-      } else {
-        Alert.alert('Error', 'Failed to send message');
-      }
-    } catch (error) {
-      Alert.alert('Error', 'Failed to send message');
-    }
+    if (!newMessage.trim()) return;
+    const { error } = await supabase.from('messages').insert({
+      conversation_id: id,
+      sender_id: userId,
+      content: newMessage.trim(),
+    });
+    if (!error) setNewMessage('');
   };
 
-  const formatTime = (timestamp: string) => {
-    const date = new Date(timestamp);
-    return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const renderMessage = ({ item }: { item: Message }) => {
+    const isOwn = item.sender_id === userId;
+    return (
+      <View style={[styles.messageContainer, isOwn ? styles.ownMessage : styles.otherMessage]}>        
+        <Text style={styles.sender}>{item.sender_name}</Text>
+        <Text style={styles.text}>{item.content}</Text>
+        <Text style={styles.time}>{new Date(item.created_at).toLocaleTimeString()}</Text>
+      </View>
+    );
   };
 
   return (
-    <View style={styles.container}>
-      <View style={styles.header}>
-        <TouchableOpacity 
-          style={styles.backButton}
-          onPress={() => router.back()}
-        >
-          <Ionicons name="arrow-back" size={24} color="#fff" />
-        </TouchableOpacity>
-        <View style={styles.headerInfo}>
-          <Text style={styles.headerName}>{participantName || 'Conversation'}</Text>
-          <Text style={styles.headerStatus}>Online</Text>
-        </View>
-        <TouchableOpacity style={styles.callButton}>
-          <Ionicons name="call" size={24} color="#fff" />
-        </TouchableOpacity>
-      </View>
+    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={[styles.container, { backgroundColor: colors.background }]}> 
+      <FlatList
+        ref={flatListRef}
+        data={messages}
+        keyExtractor={(item) => item.id}
+        renderItem={renderMessage}
+        contentContainerStyle={{ paddingBottom: 80 }}
+        onContentSizeChange={() => flatListRef.current?.scrollToEnd({ animated: true })}
+      />
 
-      <ScrollView 
-        ref={scrollViewRef}
-        style={styles.messagesContainer}
-        onContentSizeChange={() => scrollViewRef.current?.scrollToEnd({ animated: true })}
-      >
-        {loading ? (
-          <Text style={styles.loadingText}>Loading messages...</Text>
-        ) : messages.length === 0 ? (
-          <Text style={styles.emptyText}>No messages yet. Start the conversation!</Text>
-        ) : (
-          messages.map((message) => (
-            <View 
-              key={message.id} 
-              style={[
-                styles.messageContainer,
-                message.sender_id === currentUserId ? styles.sentMessage : styles.receivedMessage
-              ]}
-            >
-              <Text style={styles.messageText}>{message.content}</Text>
-              <Text style={styles.messageTime}>{formatTime(message.created_at)}</Text>
-            </View>
-          ))
-        )}
-      </ScrollView>
-
-      <View style={styles.inputContainer}>
+      <View style={[styles.inputBar, { backgroundColor: colors.card }]}> 
         <TextInput
-          style={styles.textInput}
-          placeholder="Type a message..."
-          placeholderTextColor="#666"
           value={newMessage}
           onChangeText={setNewMessage}
-          multiline
-          maxLength={1000}
+          placeholder="Type your message"
+          style={[styles.input, { color: colors.text }]}
+          placeholderTextColor="#888"
         />
-        <TouchableOpacity 
-          style={[styles.sendButton, !newMessage.trim() && styles.sendButtonDisabled]}
-          onPress={sendMessage}
-          disabled={!newMessage.trim()}
-        >
-          <Ionicons name="send" size={20} color={newMessage.trim() ? "#fff" : "#666"} />
+        <TouchableOpacity onPress={sendMessage} style={styles.sendButton}>
+          <Text style={{ color: '#fff' }}>Send</Text>
         </TouchableOpacity>
       </View>
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#000',
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: 20,
-    paddingTop: 50,
-    backgroundColor: '#111',
-    borderBottomWidth: 1,
-    borderBottomColor: '#333',
-  },
-  backButton: {
-    marginRight: 15,
-  },
-  headerInfo: {
-    flex: 1,
-  },
-  headerName: {
-    fontSize: 18,
-    fontWeight: '600',
-    color: '#fff',
-  },
-  headerStatus: {
-    fontSize: 12,
-    color: '#4CAF50',
-    marginTop: 2,
-  },
-  callButton: {
-    padding: 8,
-  },
-  messagesContainer: {
-    flex: 1,
-    padding: 20,
-  },
-  loadingText: {
-    color: '#666',
-    textAlign: 'center',
-    marginTop: 50,
-    fontSize: 16,
-  },
-  emptyText: {
-    color: '#666',
-    textAlign: 'center',
-    marginTop: 50,
-    fontSize: 16,
   },
   messageContainer: {
+    padding: 10,
+    marginVertical: 4,
+    marginHorizontal: 10,
+    borderRadius: 8,
     maxWidth: '80%',
-    marginBottom: 12,
-    padding: 12,
-    borderRadius: 16,
   },
-  sentMessage: {
+  ownMessage: {
+    backgroundColor: '#4a90e2',
     alignSelf: 'flex-end',
-    backgroundColor: '#FF6B6B',
   },
-  receivedMessage: {
+  otherMessage: {
+    backgroundColor: '#ccc',
     alignSelf: 'flex-start',
-    backgroundColor: '#333',
   },
-  messageText: {
-    color: '#fff',
-    fontSize: 16,
-    marginBottom: 4,
-  },
-  messageTime: {
-    color: 'rgba(255,255,255,0.6)',
+  sender: {
     fontSize: 12,
+    fontWeight: 'bold',
+    marginBottom: 2,
+  },
+  text: {
+    fontSize: 16,
+  },
+  time: {
+    fontSize: 10,
+    marginTop: 4,
+    color: '#444',
     alignSelf: 'flex-end',
   },
-  inputContainer: {
+  inputBar: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
     flexDirection: 'row',
-    alignItems: 'flex-end',
-    padding: 20,
-    backgroundColor: '#111',
-    borderTopWidth: 1,
-    borderTopColor: '#333',
+    alignItems: 'center',
+    padding: 10,
   },
-  textInput: {
+  input: {
     flex: 1,
-    backgroundColor: '#222',
-    color: '#fff',
-    borderRadius: 20,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    marginRight: 12,
-    maxHeight: 100,
     fontSize: 16,
+    padding: 10,
+    backgroundColor: '#eee',
+    borderRadius: 20,
   },
   sendButton: {
-    backgroundColor: '#FF6B6B',
+    marginLeft: 10,
+    backgroundColor: '#4a90e2',
+    paddingHorizontal: 16,
+    paddingVertical: 10,
     borderRadius: 20,
-    width: 40,
-    height: 40,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  sendButtonDisabled: {
-    backgroundColor: '#333',
   },
 });
