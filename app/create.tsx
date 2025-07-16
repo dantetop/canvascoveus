@@ -1,10 +1,12 @@
 import React, { useState } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, ScrollView } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useTheme } from '@components/ThemeSettings';
 import CreateModal from '@components/CreateModal';
-import LiveStreamPlaceholder from '@components/LiveStreamPlaceholder';
+import CreateLiveRoomModal from '@components/CreateLiveRoomModal';
 
 export default function Create() {
+  const { colors } = useTheme();
   const [modalVisible, setModalVisible] = useState(false);
   const [modalType, setModalType] = useState<'post' | 'story' | 'sell'>('post');
   const [showLive, setShowLive] = useState(false);
@@ -27,31 +29,35 @@ export default function Create() {
 
   if (showLive) {
     return (
-      <View style={styles.container}>
+      <View style={[styles.container, { backgroundColor: colors.background }]}>
         <View style={styles.header}>
           <TouchableOpacity onPress={() => setShowLive(false)}>
-            <Ionicons name="arrow-back" size={24} color="#fff" />
+            <Ionicons name="arrow-back" size={24} color={colors.text} />
           </TouchableOpacity>
-          <Text style={styles.title}>Go Live</Text>
+          <Text style={[styles.title, { color: colors.text }]}>Go Live!</Text>
         </View>
-        <LiveStreamPlaceholder onStartLive={() => setShowLive(false)} />
+        <CreateLiveRoomModal 
+  visible={true}
+  onClose={() => setShowLive(false)}
+  onSessionCreated={() => setShowLive(false)} 
+/>
       </View>
     );
   }
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { backgroundColor: colors.background }]}>
       <ScrollView style={styles.content}>
         <View style={styles.header}>
           <Ionicons name="add-circle" size={32} color="#FF6B6B" />
-          <Text style={styles.title}>Create Content</Text>
+          <Text style={[styles.title, { color: colors.text }]}>Create Content</Text>
         </View>
         
         <View style={styles.optionsContainer}>
           {createOptions.map((option) => (
             <TouchableOpacity 
               key={option.id}
-              style={styles.option}
+              style={[styles.option, { backgroundColor: colors.card }]}
               onPress={() => handleOptionPress(option.id)}
             >
               <View style={styles.optionIcon}>
@@ -62,7 +68,7 @@ export default function Create() {
                 />
               </View>
               <View style={styles.optionText}>
-                <Text style={styles.optionTitle}>
+                <Text style={[styles.optionTitle, { color: colors.text }]}>
                   {option.title}
                 </Text>
                 <Text style={styles.optionDescription}>
@@ -86,7 +92,6 @@ export default function Create() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#000',
   },
   content: {
     flex: 1,
@@ -100,7 +105,6 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 28,
     fontWeight: 'bold',
-    color: '#fff',
     marginLeft: 15,
   },
   optionsContainer: {
@@ -109,7 +113,6 @@ const styles = StyleSheet.create({
   option: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#111',
     borderRadius: 15,
     padding: 20,
   },
@@ -122,7 +125,6 @@ const styles = StyleSheet.create({
   optionTitle: {
     fontSize: 18,
     fontWeight: '600',
-    color: '#fff',
     marginBottom: 5,
   },
   optionDescription: {

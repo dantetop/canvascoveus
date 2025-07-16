@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Modal, View, Text, TouchableOpacity, Linking, StyleSheet, ActivityIndicator } from 'react-native';
-import { supabase } from '@/lib/supabase';
+import { supabase } from 'lib/supabase';
 
 interface SupportArtistModalProps {
   visible: boolean;

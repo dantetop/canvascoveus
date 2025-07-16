@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { View, ActivityIndicator, StyleSheet } from 'react-native';
-import { supabase } from '@/lib/supabase';
+import { supabase } from 'lib/supabase';
 import { useRouter } from 'expo-router';
 import type { Session } from '@supabase/supabase-js';
 
@@ -14,46 +14,52 @@ export default function AuthGuard({ children }: AuthGuardProps) {
   const router = useRouter();
 
   useEffect(() => {
-    // Get initial session
-    const getSession = async () => {
+    let isMounted = true;
+
+    const checkSession = async () => {
       try {
-        const { data: { session }, error } = await supabase.auth.getSession();
-        if (error) {
-          console.error('Session error:', error);
-          setSession(null);
-        } else {
-          setSession(session);
+        const { data, error } = await supabase.auth.getSession();
+
+        if (isMounted) {
+          if (error || !data.session) {
+            setSession(null);
+          } else {
+            setSession(data.session);
+          }
         }
-        
-        if (!session) {
-          router.replace('/auth');
-        }
-      } catch (error) {
-        console.error('Auth error:', error);
-        setSession(null);
-        router.replace('/auth');
+      } catch (err) {
+        console.error('AuthGuard exception:', err);
+        if (isMounted) setSession(null);
       } finally {
-        setLoading(false);
+        if (isMounted) setLoading(false);
       }
     };
 
-    getSession();
+    checkSession();
 
-    // Listen for auth changes
-    const { data: { subscription } } = supabase.auth.onAuthStateChange(
-      async (event, session) => {
-        console.log('Auth state changed:', event, session?.user?.id);
+    const { data: listener } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === 'SIGNED_OUT') {
+        setSession(null);
+        // Delay navigation slightly to avoid context crash
+        setTimeout(() => router.replace('/auth'), 10);
+      } else {
         setSession(session);
-        
-        if (event === 'SIGNED_OUT' || !session) {
-          // Clear any cached data or state here if needed
-          router.replace('/auth');
-        }
       }
-    );
+    });
 
-    return () => subscription.unsubscribe();
+    return () => {
+      isMounted = false;
+      listener?.subscription.unsubscribe();
+    };
   }, []);
+
+  useEffect(() => {
+    // Avoid calling router too early
+    if (!loading && session === null) {
+      // Slight delay ensures ReactContext is ready
+      setTimeout(() => router.replace('/auth'), 10);
+    }
+  }, [loading, session]);
 
   if (loading) {
     return (
@@ -63,9 +69,7 @@ export default function AuthGuard({ children }: AuthGuardProps) {
     );
   }
 
-  if (!session) {
-    return null; // Router will handle redirect
-  }
+  if (!session) return null;
 
   return <>{children}</>;
 }

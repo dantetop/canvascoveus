@@ -1,8 +1,9 @@
+// File: components/ProfileImageUpload.tsx
 import React, { useState } from 'react';
 import { View, Text, TouchableOpacity, Image, StyleSheet, Alert } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
-import { supabase } from '@/lib/supabase';
+import { supabase } from 'lib/supabase';
 
 interface ProfileImageUploadProps {
   avatarUrl?: string;
@@ -40,55 +41,55 @@ export default function ProfileImageUpload({
   };
 
   const uploadImage = async (uri: string) => {
-    try {
-      setUploading(true);
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) throw new Error('No user found');
+  try {
+    setUploading(true);
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    if (!user) throw new Error('No user found');
 
-      import * as FileSystem from 'expo-file-system';
+    const fileExt = uri.split('.').pop() || 'jpg';
+    const fileName = `${user.id}-${Date.now()}.${fileExt}`;
+    const filePath = `${user.id}/${fileName}`;
 
-      const fileData = await FileSystem.readAsStringAsync(uri, { encoding: FileSystem.EncodingType.Base64 });
-      const blob = Buffer.from(fileData, 'base64');
+    const file = {
+      uri,
+      name: fileName,
+      type: 'image/jpeg',
+    };
 
-      const fileName = `${user.id}-${Date.now()}.jpg`;
-      const filePath = `${user.id}/${fileName}`;
+    const { error: uploadError } = await supabase.storage
+      .from('avatars')
+      .upload(filePath, file as any, {
+        cacheControl: '3600',
+        upsert: true,
+        contentType: 'image/jpeg',
+      });
 
-      const { error: uploadError } = await supabase.storage
-        .from('avatars') // 🔁 your actual profile pic bucket
-        .upload(filePath, blob, {
-          cacheControl: '3600',
-          upsert: true,
-          contentType: 'image/jpeg',
-          duplex: 'half',
-        });
+    if (uploadError) throw uploadError;
 
-      if (uploadError) throw uploadError;
+    const { data: urlData } = supabase.storage.from('avatars').getPublicUrl(filePath);
+    const publicUrl = urlData.publicUrl;
 
-      const { data: urlData } = supabase
-        .storage
-        .from('avatars')
-        .getPublicUrl(filePath);
+    const { error: updateError } = await supabase
+      .from('profiles')
+      .update({ avatar_url: publicUrl })
+      .eq('id', user.id);
 
-      const publicUrl = urlData.publicUrl;
+    if (updateError) throw updateError;
 
-      const { error: updateError } = await supabase
-        .from('profiles')
-        .update({ avatar_url: publicUrl })
-        .eq('id', user.id);
+    onUpload(publicUrl);
+    setPreviewUri(null);
+    Alert.alert('Success', 'Profile picture updated successfully');
+  } catch (error: any) {
+    console.error('Upload error:', error);
+    Alert.alert('Error', error?.message || JSON.stringify(error));
+    setPreviewUri(null);
+  } finally {
+    setUploading(false);
+  }
+};
 
-      if (updateError) throw updateError;
-
-      onUpload(publicUrl);
-      setPreviewUri(null);
-      Alert.alert('Success', 'Profile picture updated successfully');
-    } catch (error: any) {
-      console.error('Upload error:', error);
-      Alert.alert('Error', error?.message || JSON.stringify(error));
-      setPreviewUri(null);
-    } finally {
-      setUploading(false);
-    }
-  };
 
   const displayImage = previewUri || avatarUrl;
 

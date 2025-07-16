@@ -1,182 +1,169 @@
-import React, { useState, useEffect } from 'react';
-import { View, Text, TextInput, StyleSheet, TouchableOpacity, Alert, FlatList } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
-import { supabase } from '@/lib/supabase';
+import React, { useEffect, useState } from 'react';
+import { View, Text, StyleSheet, FlatList, ActivityIndicator, TouchableOpacity } from 'react-native';
+import { supabase } from 'lib/supabase';
+import ArtCard from '@components/ArtCard';
+import AuthGuard from '@components/AuthGuard';
 import { useTheme } from '@components/ThemeSettings';
-import ArtCard from '../components/ArtCard';
-import { useFocusEffect } from 'expo-router';
+import { useRouter } from 'expo-router';
 
-const categories = ['All', 'Stories', 'Posts', 'Live'];
+const tabs = ['All', 'Posts', 'Reels', 'Live'];
 
-export default function ExplorePage() {
+export default function Explore() {
   const { colors } = useTheme();
-  const [selectedCategory, setSelectedCategory] = useState('All');
-  const [searchText, setSearchText] = useState('');
-  const [stories, setStories] = useState([]);
-  const [posts, setPosts] = useState([]);
-  const [liveSessions, setLiveSessions] = useState([]);
+  const router = useRouter();
+  const [selectedTab, setSelectedTab] = useState('All');
+  const [data, setData] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
 
-  useEffect(() => {
-    fetchContent();
-  }, [selectedCategory]);
+  const fetchData = async () => {
+    setRefreshing(true);
+    let query;
 
-  useFocusEffect(
-    React.useCallback(() => {
-      fetchContent();
-    }, [selectedCategory])
-  );
+    switch (selectedTab) {
+      case 'Posts':
+        query = supabase
+  .from('artworks')
+  .select('*, users:profiles(username, avatar_url, is_pro)')
+  .eq('is_story', false)
+  .order('created_at', { ascending: false });
+        break;
 
-  const fetchContent = async () => {
-    try {
-      setLoading(true);
-      const { data: { session } } = await supabase.auth.getSession();
-      if (!session?.user) return;
-
-      if (selectedCategory === 'All' || selectedCategory === 'Stories') {
-        const { data, error } = await supabase
+      case 'Reels':
+        query = supabase
           .from('artworks')
-          .select(`*, users!artworks_user_id_fkey(username, avatar_url)`)
+          .select('*, users:profiles(username, avatar_url)')
           .eq('is_story', true)
           .order('created_at', { ascending: false });
-        if (!error) setStories(data || []);
-      }
+        break;
 
-      if (selectedCategory === 'All' || selectedCategory === 'Posts') {
-        const { data, error } = await supabase
-          .from('posts')
-          .select(`*, profiles!posts_user_id_fkey(username, avatar_url)`)
+      case 'Live':
+        query = supabase
+          .from('live_sessions')
+          .select('*')
+          .eq('is_active', true)
           .order('created_at', { ascending: false });
-        if (!error) setPosts(data || []);
-      }
+        break;
 
-      if (selectedCategory === 'All' || selectedCategory === 'Live') {
-        const { data, error } = await supabase
-          .from('classroom_sessions')
-          .select(`*, users!classroom_sessions_instructor_id_fkey(username, avatar_url)`)
-          .eq('is_live', true)
-          .order('created_at', { ascending: false });
-        if (!error) setLiveSessions(data || []);
-      }
-    } catch (error) {
-      console.error('Error fetching content:', error);
-      Alert.alert('Error', 'Failed to load content');
-    } finally {
-      setLoading(false);
+      default: // All
+        query = supabase
+  .from('artworks')
+  .select('*, users:profiles(username, avatar_url, is_pro)')
+  .order('created_at', { ascending: false });
+        break;
     }
+
+    const { data, error } = await query;
+    if (error) {
+      console.error('Explore fetch error:', error.message);
+      setData([]);
+    } else {
+      setData(data || []);
+    }
+    setLoading(false);
+    setRefreshing(false);
   };
 
-  const getFilteredContent = () => {
-    let content = [];
-    if (selectedCategory === 'All') content = [...stories, ...posts, ...liveSessions];
-    else if (selectedCategory === 'Stories') content = stories;
-    else if (selectedCategory === 'Posts') content = posts;
-    else if (selectedCategory === 'Live') content = liveSessions;
+  useEffect(() => {
+    fetchData();
+  }, [selectedTab]);
 
-    return content.filter(item =>
-      (item.title?.toLowerCase().includes(searchText.toLowerCase()) || '') ||
-      (item.caption?.toLowerCase().includes(searchText.toLowerCase()) || '') ||
-      (item.description?.toLowerCase().includes(searchText.toLowerCase()) || '')
+  const renderTabs = () => (
+    <View style={styles.tabsRowFixed}>
+      {tabs.map((tab) => (
+        <TouchableOpacity
+          key={tab}
+          style={[styles.tabButton, selectedTab === tab && styles.tabSelected]}
+          onPress={() => setSelectedTab(tab)}
+        >
+          <Text style={[styles.tabText, selectedTab === tab && styles.tabTextSelected]}>{tab}</Text>
+        </TouchableOpacity>
+      ))}
+    </View>
+  );
+
+  const renderItem = ({ item }: any) => {
+    if (selectedTab === 'Live') {
+      return (
+        <TouchableOpacity
+          onPress={() => router.push(`/classroom/${item.id}`)}
+          style={styles.liveCard}
+        >
+          <Text style={styles.liveTitle}>{item.title}</Text>
+          <Text style={styles.liveSub}>{item.is_paid ? 'Paid' : 'Free'} - {item.duration_minutes} min</Text>
+        </TouchableOpacity>
+      );
+    }
+    return <ArtCard artwork={item} />;
+  };
+
+  if (loading) {
+    return (
+      <View style={[styles.container, { backgroundColor: colors.background }]}>
+        <ActivityIndicator size="large" color="#FF6B6B" />
+      </View>
     );
-  };
-
-  const filteredContent = getFilteredContent();
+  }
 
   return (
-    <View style={[styles.container, { backgroundColor: colors.background }]}>
+    <AuthGuard>
+      {renderTabs()}
       <FlatList
-        data={filteredContent}
-        keyExtractor={(item) => item.id}
-        renderItem={({ item }) => <ArtCard artwork={item} />}
-        contentContainerStyle={{ paddingBottom: 80 }}
-        refreshing={loading}
-        onRefresh={fetchContent}
-        ListHeaderComponent={
-          <View>
-            <Text style={[styles.title, { color: colors.text }]}>Explore</Text>
-
-            <View style={[styles.searchContainer, { backgroundColor: colors.surface }]}>
-              <Ionicons name="search" size={20} color={colors.textSecondary} style={styles.searchIcon} />
-              <TextInput
-                style={[styles.searchInput, { color: colors.text }]}
-                placeholder="Search content..."
-                placeholderTextColor={colors.textSecondary}
-                value={searchText}
-                onChangeText={setSearchText}
-              />
-            </View>
-
-            <View style={styles.categoriesContainer}>
-              {categories.map((category) => (
-                <TouchableOpacity
-                  key={category}
-                  style={[
-                    styles.categoryButton,
-                    { backgroundColor: colors.surface },
-                    selectedCategory === category && { backgroundColor: colors.primary },
-                  ]}
-                  onPress={() => setSelectedCategory(category)}
-                >
-                  <Text
-                    style={[
-                      styles.categoryText,
-                      { color: colors.textSecondary },
-                      selectedCategory === category && { color: colors.background },
-                    ]}
-                  >
-                    {category}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-          </View>
-        }
-        ListEmptyComponent={
-          !loading ? (
-            <View style={styles.emptyContainer}>
-              <Ionicons name="images-outline" size={64} color={colors.textSecondary} />
-              <Text style={[styles.emptyText, { color: colors.text }]}>No content found</Text>
-              <Text style={[styles.emptySubtext, { color: colors.textSecondary }]}>Try a different category or search term</Text>
-            </View>
-          ) : null
-        }
+        data={data}
+        keyExtractor={(item) => item.id?.toString() ?? Math.random().toString()}
+        renderItem={renderItem}
+        contentContainerStyle={{ paddingBottom: 64, paddingHorizontal: 16 }}
+        style={{ flex: 1, backgroundColor: colors.background }}
+        ListEmptyComponent={<Text style={{ color: colors.text, padding: 16 }}>No posts yet.</Text>}
+        refreshing={refreshing}
+        onRefresh={fetchData}
       />
-    </View>
+    </AuthGuard>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, paddingTop: 20, paddingHorizontal: 20 },
-  title: { fontSize: 28, fontWeight: 'bold', marginBottom: 15, textAlign: 'center' },
-  searchContainer: {
+  container: { flex: 1, padding: 16 },
+  tabsRowFixed: {
     flexDirection: 'row',
-    alignItems: 'center',
-    borderRadius: 25,
-    paddingHorizontal: 15,
-    height: 50,
-    marginBottom: 20,
+    justifyContent: 'space-around',
+    paddingVertical: 6,
+    paddingTop: 4,
+    paddingBottom: 4,
+    backgroundColor: '#1a1a1a',
+    borderBottomWidth: 1,
+    borderBottomColor: '#333',
   },
-  searchIcon: { marginRight: 10 },
-  searchInput: { flex: 1, fontSize: 16 },
-  categoriesContainer: {
-    flexDirection: 'row',
-    marginBottom: 20,
-    paddingVertical: 5,
-    flexWrap: 'wrap',
-    gap: 10,
+  tabButton: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 10,
   },
-  categoryButton: {
-    paddingHorizontal: 20,
-    paddingVertical: 10,
-    marginRight: 10,
-    borderRadius: 20,
+  tabSelected: {
+    backgroundColor: '#FF6B6B',
   },
-  categoryText: { fontWeight: '600' },
-  emptyContainer: {
-    alignItems: 'center',
-    paddingTop: 50,
-    paddingHorizontal: 20,
+  tabText: {
+    color: '#ccc',
+    fontSize: 13,
+    fontWeight: 'bold',
   },
-  emptyText: { fontSize: 18, fontWeight: 'bold', marginTop: 15 },
-  emptySubtext: { fontSize: 14, textAlign: 'center', marginTop: 5 },
+  tabTextSelected: {
+    color: '#fff',
+  },
+  liveCard: {
+    backgroundColor: '#2a2a2a',
+    padding: 16,
+    borderRadius: 12,
+    marginBottom: 16,
+  },
+  liveTitle: {
+    fontSize: 18,
+    color: '#fff',
+    fontWeight: 'bold',
+  },
+  liveSub: {
+    fontSize: 14,
+    color: '#ccc',
+    marginTop: 4,
+  },
 });

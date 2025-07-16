@@ -1,8 +1,18 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, Alert } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
-import { supabase } from '@/lib/supabase';
+import {
+  View,
+  Text,
+  StyleSheet,
+  ScrollView,
+  TouchableOpacity,
+  TextInput,
+  Alert,
+  Linking,
+} from 'react-native';
+import { supabase } from 'lib/supabase';
 import ProfileImageUpload from './ProfileImageUpload';
+import { useTheme } from '@components/ThemeSettings';
+import { useRouter } from 'expo-router';
 
 export default function AccountSettings() {
   const [profile, setProfile] = useState({
@@ -11,10 +21,11 @@ export default function AccountSettings() {
     bio: '',
     privacy: 'public',
     avatar_url: '',
-    is_pro: false
   });
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const { colors } = useTheme();
+  const router = useRouter();
 
   useEffect(() => {
     loadProfile();
@@ -24,96 +35,159 @@ export default function AccountSettings() {
     try {
       const { data: { user } } = await supabase.auth.getUser();
       if (user) {
-        const { data } = await supabase
+        const { data, error } = await supabase
           .from('profiles')
-          .select('*')
+          .select('username, bio, privacy, avatar_url')
           .eq('id', user.id)
           .single();
+
+        if (error) console.error('Profile fetch error:', error);
 
         if (data) {
           setProfile({
             username: data.username || '',
-            email: user.email,
+            email: user.email || '',
             bio: data.bio || '',
             privacy: data.privacy || 'public',
             avatar_url: data.avatar_url || '',
-            is_pro: data.is_pro || false
           });
         }
       }
     } catch (error) {
-      console.error('Error loading profile', error);
+      console.error('Error loading profile:', error);
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
   };
 
-  const saveProfile = async () => {
-    setSaving(true);
+  const updateProfile = async () => {
+    if (!profile.username.trim()) {
+      Alert.alert('Error', 'Username is required');
+      return;
+    }
+
     try {
+      setSaving(true);
       const { data: { user } } = await supabase.auth.getUser();
-      if (!user) return;
+      if (!user) throw new Error('No user found');
 
-      const updates = {
-        id: user.id,
-        username: profile.username,
-        bio: profile.bio,
-        avatar_url: profile.avatar_url,
-        is_pro: profile.is_pro
-      };
+      const { error } = await supabase
+        .from('profiles')
+        .update({
+          username: profile.username.trim() || null,
+          bio: profile.bio.trim() || null,
+          privacy: profile.privacy === 'public',
+          avatar_url: profile.avatar_url || null,
+        })
+        .eq('id', user.id);
 
-      const { error } = await supabase.from('profiles').upsert(updates);
-      if (error) Alert.alert('Error saving profile');
-      else Alert.alert('Profile saved');
-    } catch (e) {
-      console.error('Save error', e);
+      if (error) {
+        console.error('Profile update error:', error);
+        Alert.alert('Error', 'Failed to update profile');
+      } else {
+        Alert.alert('Success', 'Profile updated successfully');
+        await loadProfile();
+      }
+    } catch (error) {
+      console.error('Profile update error:', error);
+      Alert.alert('Error', error.message || 'Unexpected error occurred');
+    } finally {
+      setSaving(false);
     }
-    setSaving(false);
   };
 
-  const togglePro = () => {
-    Alert.alert(
-      profile.is_pro ? 'Cancel PRO Subscription' : 'Go PRO',
-      profile.is_pro ? 'This will remove your PRO perks.' : 'Unlock perks like fee-free sales, auto boosts, and more.',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: profile.is_pro ? 'Downgrade' : 'Upgrade',
-          onPress: () => setProfile({ ...profile, is_pro: !profile.is_pro })
-        }
-      ]
-    );
+  const handleImageUploaded = async (url: string) => {
+    setProfile(prev => ({ ...prev, avatar_url: url }));
+    setTimeout(() => loadProfile(), 1000);
   };
+
+  const handleGoPro = async () => {
+    const { data: { user }, error } = await supabase.auth.getUser();
+    if (error || !user) {
+      Alert.alert('Error', 'You must be signed in to continue.');
+      return;
+    }
+
+    try {
+      const stripeUrl = 'https://buy.stripe.com/cNifZi7S42BagV04xJ3VC00';
+      const supported = await Linking.canOpenURL(stripeUrl);
+      if (supported) {
+        await Linking.openURL(stripeUrl);
+      } else {
+        throw new Error('Cannot open Stripe URL');
+      }
+    } catch (err) {
+      console.error('Stripe Checkout error:', err);
+      Alert.alert('Error', 'Unable to redirect to checkout');
+    }
+  };
+
+  if (loading) {
+    return (
+      <View style={[styles.container, { backgroundColor: colors.background }]}>
+        <Text style={{ color: colors.text, textAlign: 'center', marginTop: 50 }}>Loading...</Text>
+      </View>
+    );
+  }
 
   return (
-    <ScrollView contentContainerStyle={styles.container}>
-      <Text style={styles.label}>Username</Text>
-      <TextInput
-        style={styles.input}
-        value={profile.username}
-        onChangeText={(text) => setProfile({ ...profile, username: text })}
-      />
+    <ScrollView style={[styles.container, { backgroundColor: colors.background }]}>
+      <Text style={[styles.title, { color: colors.text }]}>Account Settings</Text>
 
-      <Text style={styles.label}>Bio</Text>
-      <TextInput
-        style={[styles.input, styles.textArea]}
-        value={profile.bio}
-        onChangeText={(text) => setProfile({ ...profile, bio: text })}
-        multiline
-      />
+      <View style={styles.section}>
+        <Text style={[styles.sectionTitle, { color: colors.text }]}>Profile Picture</Text>
+        <View style={styles.imageContainer}>
+          <ProfileImageUpload
+            avatarUrl={profile.avatar_url}
+            onUpload={handleImageUploaded}
+            size={100}
+          />
+        </View>
+      </View>
 
-      <Text style={styles.label}>Avatar</Text>
-      <ProfileImageUpload
-        avatarUrl={profile.avatar_url}
-        onUpload={(url) => setProfile({ ...profile, avatar_url: url })}
-      />
+      <View style={styles.section}>
+        <Text style={[styles.sectionTitle, { color: colors.text }]}>Profile Information</Text>
 
-      <TouchableOpacity style={styles.saveButton} onPress={saveProfile} disabled={saving}>
-        <Text style={styles.saveText}>{saving ? 'Saving...' : 'Save Settings'}</Text>
+        <View style={styles.inputGroup}>
+          <Text style={[styles.label, { color: colors.secondaryText }]}>Username *</Text>
+          <TextInput
+            style={[styles.input, { backgroundColor: colors.card, color: colors.text }]}
+            value={profile.username}
+            onChangeText={(text) => setProfile({ ...profile, username: text })}
+            placeholder="Enter username"
+            placeholderTextColor="#666"
+          />
+        </View>
+
+        <View style={styles.inputGroup}>
+          <Text style={[styles.label, { color: colors.secondaryText }]}>Bio</Text>
+          <TextInput
+            style={[styles.input, styles.textArea, { backgroundColor: colors.card, color: colors.text }]}
+            value={profile.bio}
+            onChangeText={(text) => setProfile({ ...profile, bio: text })}
+            placeholder="Tell us about yourself"
+            placeholderTextColor="#666"
+            multiline
+            numberOfLines={3}
+          />
+        </View>
+      </View>
+
+      <TouchableOpacity
+        style={[styles.saveButton, saving && styles.savingButton]}
+        onPress={updateProfile}
+        disabled={saving}
+      >
+        <Text style={styles.saveText}>
+          {saving ? 'Saving...' : 'Saved'}
+        </Text>
       </TouchableOpacity>
 
-      <TouchableOpacity style={styles.proButton} onPress={togglePro}>
-        <Ionicons name="star" size={16} color="#fff" />
-        <Text style={styles.proText}>{profile.is_pro ? 'PRO Member ✓' : 'Go PRO'}</Text>
+      <TouchableOpacity
+        style={styles.proButton}
+        onPress={handleGoPro}
+      >
+        <Text style={[styles.proButtonText, { color: colors.text }]}>Go PRO</Text>
       </TouchableOpacity>
     </ScrollView>
   );
@@ -121,48 +195,67 @@ export default function AccountSettings() {
 
 const styles = StyleSheet.create({
   container: {
+    flex: 1,
     padding: 20,
-    backgroundColor: '#fff',
+  },
+  title: {
+    fontSize: 24,
+    fontWeight: 'bold',
+    marginBottom: 30,
+  },
+  section: {
+    marginBottom: 30,
+  },
+  sectionTitle: {
+    fontSize: 18,
+    fontWeight: '600',
+    marginBottom: 15,
+  },
+  imageContainer: {
+    alignItems: 'center',
+    marginBottom: 10,
+  },
+  inputGroup: {
+    marginBottom: 20,
   },
   label: {
-    marginTop: 12,
-    fontSize: 16,
-    fontWeight: 'bold',
+    fontSize: 14,
+    marginBottom: 8,
   },
   input: {
-    borderColor: '#ccc',
-    borderWidth: 1,
-    padding: 10,
-    borderRadius: 6,
-    marginTop: 6,
+    borderRadius: 8,
+    padding: 12,
+    fontSize: 16,
   },
   textArea: {
     height: 80,
     textAlignVertical: 'top',
   },
   saveButton: {
-    marginTop: 20,
-    backgroundColor: '#4a90e2',
-    padding: 12,
+    backgroundColor: '#FF6B6B',
+    borderRadius: 8,
+    padding: 15,
     alignItems: 'center',
-    borderRadius: 6,
+    marginTop: 20,
+    marginBottom: 20,
+  },
+  savingButton: {
+    opacity: 0.7,
   },
   saveText: {
-    color: '#fff',
-    fontWeight: 'bold',
+    color: '#000',
+    fontSize: 16,
+    fontWeight: '600',
   },
   proButton: {
-    marginTop: 20,
-    backgroundColor: '#f39c12',
-    padding: 10,
-    flexDirection: 'row',
-    justifyContent: 'center',
+    backgroundColor: 'goldenrod',
+    borderRadius: 8,
+    padding: 15,
     alignItems: 'center',
-    borderRadius: 6,
+    marginBottom: 60,
   },
-  proText: {
-    color: '#fff',
-    fontWeight: 'bold',
-    marginLeft: 6,
+  proButtonText: {
+    fontSize: 16,
+    fontWeight: '600',
   },
 });

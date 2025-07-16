@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, ScrollView, StyleSheet, TouchableOpacity, Image, Alert } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { supabase } from '@/lib/supabase';
+import { supabase } from 'lib/supabase';
 import { useTheme } from '@components/ThemeSettings';
 
 interface MarketplaceItem {
@@ -29,23 +29,21 @@ export default function Marketplace() {
   }, []);
 
   const fetchItems = async () => {
-    try {
-      const { data, error } = await supabase
-        .from('marketplace_items')
-        .select(`
-          *,
-          users!marketplace_items_seller_id_fkey(username)
-        `)
-        .order('created_at', { ascending: false });
+  try {
+    const { data, error } = await supabase
+      .from('marketplace_items')
+      .select('*, users:profiles(username, avatar_url)')
+      .order('created_at', { ascending: false });
 
-      if (error) throw error;
-      setItems(data || []);
-    } catch (error) {
-      console.error('Error fetching items:', error);
-    } finally {
-      setLoading(false);
-    }
-  };
+    if (error) throw error;
+    setItems(data || []);
+  } catch (error) {
+    console.error('Error fetching items:', error);
+  } finally {
+    setLoading(false);
+  }
+};
+
 
   const handleItemPress = (item: MarketplaceItem) => {
     Alert.alert(

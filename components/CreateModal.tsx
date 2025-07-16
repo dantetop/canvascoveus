@@ -1,66 +1,99 @@
+import * as FileSystem from 'expo-file-system';
+import { Buffer } from 'buffer';
 import React, { useState } from 'react';
-import { View, Text, TextInput, StyleSheet, TouchableOpacity, Alert, ActivityIndicator } from 'react-native';
-import * as ImagePicker from 'expo-image-picker';
-import { supabase } from '@/lib/supabase';
-import { useTheme } from './ThemeSettings';
+import { View, Text, TouchableOpacity, StyleSheet, Modal, TextInput, Alert } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { supabase } from 'lib/supabase';
+import ImagePickerComponent from './ImagePicker';
+import { useTheme } from '@components/ThemeSettings';
 
-export default function CreateModal({ type = 'post' }) {
+interface CreateModalProps {
+  visible: boolean;
+  onClose: () => void;
+  type: 'post' | 'story' | 'sell';
+}
+
+const uploadImage = async (imageUri: string) => {
+  try {
+    const fileName = `${Date.now()}.jpg`;
+    const fileContent = await FileSystem.readAsStringAsync(imageUri, {
+      encoding: FileSystem.EncodingType.Base64,
+    });
+
+    const { data, error } = await supabase.storage
+      .from('artwork-images')
+      .upload(fileName, Buffer.from(fileContent, 'base64'), {
+        contentType: 'image/jpeg',
+        upsert: false,
+      });
+
+    if (error) throw error;
+
+    const { publicUrl } = supabase.storage
+      .from('artwork-images')
+      .getPublicUrl(fileName).data;
+
+    return publicUrl;
+  } catch (error) {
+    console.error('Upload error:', error);
+    return null;
+  }
+};
+
+export default function CreateModal({ visible, onClose, type }: CreateModalProps) {
   const { colors } = useTheme();
+
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
-  const [uploading, setUploading] = useState(false);
-  const [imageUrl, setImageUrl] = useState(null);
-
-  const pickImage = async () => {
-    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ImagePicker.MediaTypeOptions.Images });
-    if (!result.canceled) {
-      const uri = result.assets[0].uri;
-      uploadImage(uri);
-    }
-  };
-
-  const uploadImage = async (uri) => {
-    try {
-      setUploading(true);
-      import * as FileSystem from 'expo-file-system';
-
-      const fileData = await FileSystem.readAsStringAsync(uri, { encoding: FileSystem.EncodingType.Base64 });
-      const blob = Buffer.from(fileData, 'base64');
-      const filename = `${Date.now()}.jpg`;
-
-      const { data, error } = await supabase.storage.from('artwork-images').upload(filename, blob);
-      if (error) throw error;
-
-      const { data: publicUrlData } = supabase.storage.from('artwork-images').getPublicUrl(filename);
-      setImageUrl(publicUrlData.publicUrl);
-    } catch (error) {
-      Alert.alert('Upload failed', error?.message || JSON.stringify(error));
-    } finally {
-      setUploading(false);
-    }
-  };
+  const [price, setPrice] = useState('');
+  const [selectedImage, setSelectedImage] = useState('');
+  const [isUploading, setIsUploading] = useState(false);
 
   const handleSubmit = async () => {
-    try {
-      setUploading(true);
-      const { data: { user } } = await supabase.auth.getUser();
+    if (!title.trim()) {
+      Alert.alert('Error', 'Please enter a title');
+      return;
+    }
 
-      if (!user) throw new Error('User not logged in');
+    if (type === 'sell' && !price.trim()) {
+      Alert.alert('Error', 'Please enter a price');
+      return;
+    }
+
+    setIsUploading(true);
+    try {
+      const { data: { user }, error: authError } = await supabase.auth.getUser();
+
+      if (authError || !user) {
+        console.error('Auth error:', authError);
+        Alert.alert('Error', 'Please login first');
+        return;
+      }
+
+      let imageUrl = null;
+      if (selectedImage) {
+        imageUrl = await uploadImage(selectedImage);
+      }
 
       if (type === 'sell') {
         const { error } = await supabase
-          .from('marketplace')
+          .from('marketplace_items')
           .insert({
+            seller_id: user.id,
             title: title.trim(),
             description: description.trim(),
-            user_id: user.id,
-            image_url: imageUrl,
-            price: 0,
-            is_sold: false
+            price: parseFloat(price),
+            category: 'art',
+            condition: 'new',
+            image_url: imageUrl
           });
-        if (error) throw error;
-        Alert.alert('Success', 'Item listed in marketplace!');
-      } else if (type === 'story') {
+
+        if (error) {
+          console.error('Marketplace insert error:', error);
+          throw error;
+        }
+        Alert.alert('Success', 'Item listed for sale!');
+      } else {
         const { error } = await supabase
           .from('artworks')
           .insert({
@@ -69,75 +102,150 @@ export default function CreateModal({ type = 'post' }) {
             user_id: user.id,
             image_url: imageUrl,
             likes_count: 0,
-            is_story: true
+            is_story: type === 'story'
           });
-        if (error) throw error;
-        Alert.alert('Success', 'Reel successfully added!');
-      } else {
-        const { error } = await supabase
-          .from('posts')
-          .insert({
-            user_id: user.id,
-            caption: description.trim(),
-            image_url: imageUrl
-          });
-        if (error) throw error;
-        Alert.alert('Success', 'Post added to feed!');
+
+        if (error) {
+          console.error('Artwork insert error:', error);
+          throw error;
+        }
+        Alert.alert('Success', type === 'story' ? 'Reel successfully added!' : 'Post Added to feed!');
       }
+
+      resetForm();
+      onClose();
     } catch (error) {
-      Alert.alert('Error', error?.message || JSON.stringify(error));
+      console.error('Error creating content:', error);
+      Alert.alert('Upload error', JSON.stringify(error));
     } finally {
-      setUploading(false);
+      setIsUploading(false);
     }
   };
 
+  const resetForm = () => {
+    setTitle('');
+    setDescription('');
+    setPrice('');
+    setSelectedImage('');
+  };
+
+  const getTitle = () => {
+    switch (type) {
+      case 'story': return 'Add Reel';
+      case 'sell': return 'List Item';
+      default: return 'Create Post';
+    }
+  };
+
+  const styles = StyleSheet.create({
+    container: {
+      flex: 1,
+      backgroundColor: colors.background,
+    },
+    header: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      padding: 20,
+      paddingTop: 60,
+    },
+    title: {
+      fontSize: 18,
+      fontWeight: 'bold',
+      color: colors.text,
+    },
+    form: {
+      flex: 1,
+      padding: 20,
+      gap: 15,
+    },
+    input: {
+      backgroundColor: colors.card,
+      borderRadius: 12,
+      padding: 15,
+      color: colors.text,
+      fontSize: 16,
+    },
+    textArea: {
+      height: 100,
+      textAlignVertical: 'top',
+    },
+    submitButton: {
+      backgroundColor: '#FF6B6B',
+      borderRadius: 25,
+      padding: 15,
+      alignItems: 'center',
+      marginTop: 15,
+    },
+    disabledButton: {
+      opacity: 0.6,
+    },
+    submitText: {
+      fontSize: 18,
+      fontWeight: '600',
+      color: colors.background,
+    },
+  });
+
   return (
-    <View style={[styles.container, { backgroundColor: colors.background }]}>
-      <Text style={[styles.title, { color: colors.text }]}>Create {type}</Text>
-      <TextInput
-        style={[styles.input, { color: colors.text, borderColor: colors.border }]}
-        placeholder="Title"
-        placeholderTextColor={colors.textSecondary}
-        value={title}
-        onChangeText={setTitle}
-      />
-      <TextInput
-        style={[styles.input, { color: colors.text, borderColor: colors.border }]}
-        placeholder="Description"
-        placeholderTextColor={colors.textSecondary}
-        value={description}
-        onChangeText={setDescription}
-        multiline
-      />
-      <TouchableOpacity style={styles.button} onPress={pickImage}>
-        <Text style={styles.buttonText}>Pick Image</Text>
-      </TouchableOpacity>
-      {uploading && <ActivityIndicator size="small" color={colors.primary} />}
-      <TouchableOpacity style={styles.button} onPress={handleSubmit} disabled={uploading}>
-        <Text style={styles.buttonText}>Submit</Text>
-      </TouchableOpacity>
-    </View>
+    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet">
+      <View style={styles.container}>
+        <View style={styles.header}>
+          <TouchableOpacity onPress={onClose}>
+            <Ionicons name="close" size={24} color={colors.text} />
+          </TouchableOpacity>
+          <Text style={styles.title}>{getTitle()}</Text>
+          <View style={{ width: 24 }} />
+        </View>
+
+        <View style={styles.form}>
+          <TextInput
+            style={styles.input}
+            placeholder="Enter title..."
+            placeholderTextColor="#666"
+            value={title}
+            onChangeText={setTitle}
+          />
+          <TextInput
+            style={[styles.input, styles.textArea]}
+            placeholder="Enter description..."
+            placeholderTextColor="#666"
+            value={description}
+            onChangeText={setDescription}
+            multiline
+            numberOfLines={4}
+          />
+          {type === 'sell' && (
+            <TextInput
+              style={styles.input}
+              placeholder="Enter price ($)..."
+              placeholderTextColor="#666"
+              value={price}
+              onChangeText={setPrice}
+              keyboardType="numeric"
+            />
+          )}
+          <ImagePickerComponent
+            onImageSelected={setSelectedImage}
+            selectedImage={selectedImage}
+          />
+          <TouchableOpacity
+            style={[styles.submitButton, isUploading && styles.disabledButton]}
+            onPress={handleSubmit}
+            disabled={isUploading}
+          >
+            <Text style={styles.submitText}>
+              {isUploading
+                ? 'Creating...'
+                : type === 'sell'
+                ? 'List Item'
+                : type === 'story'
+                ? 'Add Reel'
+                : 'Create Post'}
+            </Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+    </Modal>
   );
 }
-
-const styles = StyleSheet.create({
-  container: { padding: 20 },
-  title: { fontSize: 20, fontWeight: 'bold', marginBottom: 20 },
-  input: {
-    borderWidth: 1,
-    borderRadius: 5,
-    padding: 10,
-    marginBottom: 15,
-  },
-  button: {
-    backgroundColor: '#007AFF',
-    padding: 12,
-    borderRadius: 5,
-    marginBottom: 10,
-  },
-  buttonText: {
-    color: '#fff',
-    textAlign: 'center',
-    fontWeight: 'bold',
-  },
-});

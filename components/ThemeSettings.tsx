@@ -1,3 +1,5 @@
+// components/ThemeSettings.tsx
+
 import React, { useState, useEffect, createContext, useContext } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Alert } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -7,12 +9,14 @@ interface ThemeContextType {
   isDarkMode: boolean;
   toggleTheme: () => void;
   colors: {
+    secondaryText: ColorValue | undefined;
     background: string;
     surface: string;
     text: string;
     textSecondary: string;
     primary: string;
     border: string;
+    card: string; // ✅ added card property to context type
   };
 }
 
@@ -60,7 +64,8 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     text: isDarkMode ? '#fff' : '#000',
     textSecondary: isDarkMode ? '#666' : '#999',
     primary: '#FF6B6B',
-    border: isDarkMode ? '#333' : '#ddd'
+    border: isDarkMode ? '#333' : '#ddd',
+    card: isDarkMode ? '#1a1a1a' : '#fff', // ✅ added card
   };
 
   return (
@@ -84,58 +89,64 @@ export default function ThemeSettings() {
       title: 'Dark Mode',
       subtitle: 'Dark theme for better viewing in low light',
       icon: 'moon',
-      active: isDarkMode
+      active: isDarkMode,
     },
     {
       id: 'light',
       title: 'Light Mode',
       subtitle: 'Light theme for daytime viewing',
       icon: 'sunny',
-      active: !isDarkMode
-    }
+      active: !isDarkMode,
+    },
   ];
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
       <Text style={[styles.title, { color: colors.text }]}>Theme Settings</Text>
-      
+
       <View style={styles.section}>
         <Text style={[styles.sectionTitle, { color: colors.text }]}>Appearance</Text>
-        
+
         {themeOptions.map((option) => (
-          <TouchableOpacity 
+          <TouchableOpacity
             key={option.id}
             style={[
               styles.themeOption,
               { backgroundColor: colors.surface },
-              option.active && styles.activeOption
+              option.active && styles.activeOption,
             ]}
             onPress={handleToggle}
           >
             <View style={styles.optionContent}>
-              <View style={[
-                styles.iconContainer,
-                option.active && styles.activeIconContainer
-              ]}>
-                <Ionicons 
-                  name={option.icon as any} 
-                  size={24} 
-                  color={option.active ? '#000' : colors.primary} 
+              <View
+                style={[
+                  styles.iconContainer,
+                  option.active && styles.activeIconContainer,
+                ]}
+              >
+                <Ionicons
+                  name={option.icon as any}
+                  size={24}
+                  color={option.active ? '#000' : colors.primary}
                 />
               </View>
               <View style={styles.textContainer}>
-                <Text style={[
-                  styles.optionTitle,
-                  { color: colors.text },
-                  option.active && styles.activeText
-                ]}>
+                <Text
+                  style={[
+                    styles.optionTitle,
+                    { color: colors.text },
+                    option.active && styles.activeText,
+                  ]}
+                >
                   {option.title}
                 </Text>
-                <Text style={[
-                  styles.optionSubtitle,
-                  { color: colors.textSecondary },
-                  option.active && styles.activeSubtitle
-                ]}>
+                <Text
+                  style={[
+                    styles.optionSubtitle,
+                    { color: colors.textSecondary },
+                    option.active && styles.activeSubtitle,
+                  ]}
+                >
                   {option.subtitle}
                 </Text>
               </View>

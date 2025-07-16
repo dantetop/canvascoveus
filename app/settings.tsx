@@ -1,13 +1,22 @@
-import React, { useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert } from 'react-native';
+import React, { useState, Suspense } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  ScrollView,
+  TouchableOpacity,
+  Alert,
+} from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { supabase } from '@/lib/supabase';
 import { useRouter } from 'expo-router';
 import { useTheme } from '@components/ThemeSettings';
+import { supabase } from 'lib/supabase';
 import AccountSettings from '@components/AccountSettings';
 import NotificationSettings from '@components/NotificationSettings';
 import ThemeSettings from '@components/ThemeSettings';
 import LanguageSettings from '@components/LanguageSettings';
+
+const Bookmarks = React.lazy(() => import('@components/screens/bookmarks'));
 
 export default function Settings() {
   const router = useRouter();
@@ -15,81 +24,69 @@ export default function Settings() {
   const [activeSection, setActiveSection] = useState<string | null>(null);
 
   const handleLogout = async () => {
-    Alert.alert(
-      'Logout',
-      'Are you sure you want to logout?',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Logout',
-          style: 'destructive',
-          onPress: async () => {
-            try {
-              setActiveSection(null);
-
-              const { error } = await supabase.auth.signOut();
-              if (error) {
-                console.error('Logout error:', error);
-                Alert.alert('Error', 'Failed to logout');
-                return;
-              }
-
-              router.dismissAll();
-              router.replace('/auth');
-
-              setTimeout(() => {
-                router.replace('/auth');
-              }, 100);
-            } catch (error: any) {
-              console.error('Logout error:', error);
-              Alert.alert('Error', 'Failed to logout');
-            }
-          },
+    Alert.alert('Logout', 'Are you sure you want to logout?', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Logout',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            setActiveSection(null);
+            const { error } = await supabase.auth.signOut();
+            if (error) throw error;
+            router.dismissAll();
+            router.replace('/auth');
+          } catch (error) {
+            console.error('Logout error:', error);
+            Alert.alert('Error', 'Failed to logout');
+          }
         },
-      ]
-    );
-  };
-
-  const handleSettingPress = (settingType: string) => {
-    setActiveSection(activeSection === settingType ? null : settingType);
+      },
+    ]);
   };
 
   const settingsOptions = [
-    { 
-      id: 'account', 
-      icon: 'person', 
-      title: 'Account Settings', 
-      subtitle: 'Privacy, security, change number' 
+    {
+      id: 'account',
+      icon: 'person',
+      title: 'Account Settings',
+      subtitle: 'Personal details, privacy, Password',
     },
-    { 
-      id: 'notifications', 
-      icon: 'notifications', 
-      title: 'Notifications', 
-      subtitle: 'Message, group & call tones' 
+    {
+      id: 'notifications',
+      icon: 'notifications',
+      title: 'Notifications',
+      subtitle: 'Message, group & call tones',
     },
-    { 
-      id: 'theme', 
-      icon: 'moon', 
-      title: 'Dark Mode', 
-      subtitle: 'Toggle dark/light theme' 
+    {
+      id: 'theme',
+      icon: 'moon',
+      title: 'Dark Mode',
+      subtitle: 'Toggle dark/light theme',
     },
-    { 
-      id: 'language', 
-      icon: 'language', 
-      title: 'Language', 
-      subtitle: "English (device's language)" 
+    {
+      id: 'language',
+      icon: 'language',
+      title: 'Language',
+      subtitle: "English (device's language)",
     },
-    { 
-      id: 'help', 
-      icon: 'help-circle', 
-      title: 'Help', 
-      subtitle: 'Help center, contact us, privacy policy' 
+    {
+      id: 'bookmarks',
+      icon: 'bookmark',
+      title: 'Bookmarks',
+      subtitle: 'Saved videos, posts and artworks',
     },
-    { 
-      id: 'about', 
-      icon: 'information-circle', 
-      title: 'About', 
-      subtitle: 'Version, terms of service' 
+    {
+      id: 'help',
+      icon: 'help-circle',
+      title: 'Help',
+      subtitle: 'Help center, FAQ, Contcat Us',
+    },
+    {
+      id: 'about',
+      icon: 'information-circle',
+      title: 'About',
+      subtitle: 'Version, terms of service',
     },
   ];
 
@@ -103,6 +100,15 @@ export default function Settings() {
         return <ThemeSettings />;
       case 'language':
         return <LanguageSettings />;
+      case 'bookmarks':
+        return (
+          <Suspense fallback={<Text style={{ color: colors.text }}>Loading...</Text>}>
+            <Bookmarks />
+          </Suspense>
+        );
+      case 'about':
+        const AboutApp = require('@components/AboutApp').default;
+         return <AboutApp />;
       default:
         return null;
     }
@@ -112,10 +118,7 @@ export default function Settings() {
     return (
       <View style={[styles.container, { backgroundColor: colors.background }]}>
         <View style={styles.header}>
-          <TouchableOpacity 
-            style={styles.backButton}
-            onPress={() => setActiveSection(null)}
-          >
+          <TouchableOpacity style={styles.backButton} onPress={() => setActiveSection(null)}>
             <Ionicons name="arrow-back" size={24} color={colors.text} />
           </TouchableOpacity>
           <Text style={[styles.headerTitle, { color: colors.text }]}>Settings</Text>
@@ -128,12 +131,12 @@ export default function Settings() {
   return (
     <ScrollView style={[styles.container, { backgroundColor: colors.background }]}>
       <Text style={[styles.title, { color: colors.text }]}>Settings</Text>
-      
+
       {settingsOptions.map((option) => (
-        <TouchableOpacity 
-          key={option.id} 
+        <TouchableOpacity
+          key={option.id}
           style={[styles.settingItem, { backgroundColor: colors.surface }]}
-          onPress={() => handleSettingPress(option.id)}
+          onPress={() => setActiveSection(option.id)}
         >
           <View style={styles.settingContent}>
             <Ionicons name={option.icon as any} size={24} color={colors.primary} style={styles.icon} />
@@ -146,8 +149,8 @@ export default function Settings() {
         </TouchableOpacity>
       ))}
 
-      <TouchableOpacity 
-        style={[styles.logoutButton, { backgroundColor: colors.surface, borderColor: '#FF4444' }]} 
+      <TouchableOpacity
+        style={[styles.logoutButton, { backgroundColor: colors.surface, borderColor: '#FF4444' }]}
         onPress={handleLogout}
       >
         <View style={styles.settingContent}>
@@ -192,6 +195,7 @@ const styles = StyleSheet.create({
   logoutButton: {
     borderRadius: 12,
     marginTop: 20,
+    marginBottom: 60,
     padding: 16,
     borderWidth: 1,
   },

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { View, Text, FlatList, TouchableOpacity, StyleSheet } from 'react-native';
 import { useTheme } from '@components/ThemeSettings';
-import { supabase } from '@/lib/supabase';
+import { supabase } from 'lib/supabase';
 import { useRouter } from 'expo-router';
 
 interface NotificationItem {

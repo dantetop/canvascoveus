@@ -1,11 +1,22 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { View, Text, TextInput, TouchableOpacity, StyleSheet, Alert, Image } from 'react-native';
-import { supabase } from '@/lib/supabase';
+import { supabase } from 'lib/supabase';
 
 interface AuthFormProps {
   onAuthSuccess: () => void;
 }
 
+
+  useEffect(() => {
+    const checkUser = async () => {
+      const { data: { user }, error } = await supabase.auth.getUser();
+      if (error) {
+        console.error("AuthForm user check error:", error.message);
+      } else {
+      }
+    };
+    checkUser();
+  }, []);
 export default function AuthForm({ onAuthSuccess }: AuthFormProps) {
   const [isLogin, setIsLogin] = useState(true);
   const [email, setEmail] = useState('');
@@ -88,7 +99,7 @@ export default function AuthForm({ onAuthSuccess }: AuthFormProps) {
   return (
     <View style={styles.container}>
       <Image 
-      source={require('../../assets/images/login-icon.png')}
+      source={require('../assets/images/login-icon.png')}
       style={styles.logo}
       resizeMode="contain"
       />

@@ -1,90 +1,59 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import { View, StyleSheet, FlatList, Text, ActivityIndicator } from 'react-native';
-import { supabase } from '@/lib/supabase';
-import { useTheme } from '@components/ThemeSettings';
-import UserProfile from '../components/UserProfile';
-import AuthGuard from '@components/AuthGuard';
+import React, { useEffect, useState } from 'react';
+import { View, ActivityIndicator, StyleSheet, FlatList, Text } from 'react-native';
 import ArtCard from '@components/ArtCard';
+import { supabase } from 'lib/supabase';
+import AuthGuard from '@components/AuthGuard';
+import { useTheme } from '@components/ThemeSettings';
 
-export default function ProfileScreen() {
+export default function IndexScreen() {
   const { colors } = useTheme();
-  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
-  const [posts, setPosts] = useState([]);
+  const [posts, setPosts] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
-  const [profile, setProfile] = useState(null);
+  const [refreshing, setRefreshing] = useState(false);
 
-  useEffect(() => {
-    getCurrentUser();
-  }, []);
+  const fetchPosts = async () => {
+    setRefreshing(true);
+    setLoading(true);
 
-  useEffect(() => {
-    if (currentUserId) {
-      fetchUserPosts();
-      fetchUserProfile();
-    }
-  }, [currentUserId]);
+    const { data, error } = await supabase
+  .from('artworks')
+  .select('*, users:profiles(username, avatar_url)')
+  .eq('type', 'post')
+  .order('created_at', { ascending: false });
 
-  const getCurrentUser = async () => {
-    try {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (user) setCurrentUserId(user.id);
-    } catch (error) {
-      console.error('Error fetching user:', error);
-    }
-  };
+console.log(data, error);
 
-  const fetchUserPosts = async () => {
-    try {
-      setLoading(true);
-      const { data, error } = await supabase
-        .from('posts')
-        .select('*')
-        .eq('user_id', currentUserId)
-        .order('created_at', { ascending: false });
-      if (error) throw error;
+
+    if (error) {
+      console.error('Index fetch error:', error.message);
+      setPosts([]);
+    } else {
       setPosts(data || []);
-    } catch (error) {
-      console.error('Error fetching user posts:', error);
-    } finally {
-      setLoading(false);
     }
+
+    setLoading(false);
+    setRefreshing(false);
   };
 
-  const fetchUserProfile = async () => {
-    try {
-      const { data, error } = await supabase
-        .from('profiles')
-        .select('*')
-        .eq('id', currentUserId)
-        .single();
-      if (error) throw error;
-      setProfile(data);
-    } catch (error) {
-      console.error('Error fetching profile:', error);
-    }
-  };
-
-  if (!currentUserId) {
-    return (
-      <AuthGuard>
-        <ActivityIndicator size="large" color={colors.primary} />
-      </AuthGuard>
-    );
-  }
+  useEffect(() => {
+    fetchPosts();
+  }, []);
 
   return (
     <AuthGuard>
       <View style={[styles.container, { backgroundColor: colors.background }]}>
-        {profile && <UserProfile profile={profile} />}
         {loading ? (
-          <ActivityIndicator size="large" color={colors.primary} />
+          <ActivityIndicator size="large" color={colors.text} />
         ) : (
           <FlatList
             data={posts}
-            keyExtractor={(item) => item.id}
+            keyExtractor={(item) => item.id?.toString() ?? Math.random().toString()}
             renderItem={({ item }) => <ArtCard artwork={item} />}
-            contentContainerStyle={{ paddingBottom: 100 }}
-            ListEmptyComponent={<Text style={{ color: colors.text, textAlign: 'center', marginTop: 20 }}>No posts found</Text>}
+            refreshing={refreshing}
+            onRefresh={fetchPosts}
+            ListEmptyComponent={
+              <Text style={{ color: colors.text, padding: 16 }}>No posts yet.</Text>
+            }
           />
         )}
       </View>
@@ -93,9 +62,5 @@ export default function ProfileScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    paddingTop: 20,
-    paddingHorizontal: 20,
-  },
+  container: { flex: 1, padding: 16 },
 });

@@ -1,135 +1,100 @@
-import React, { useState, useEffect } from 'react';
-import { View, Text, FlatList, TouchableOpacity, ActivityIndicator, StyleSheet } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
-import { supabase } from '@/lib/supabase';
+// messages.tsx - fixed messages screen showing conversation threads
+
+import React, { useEffect, useState } from 'react';
+import {
+  View,
+  FlatList,
+  Text,
+  TouchableOpacity,
+  ActivityIndicator,
+  StyleSheet,
+} from 'react-native';
 import { useTheme } from '@components/ThemeSettings';
-
-interface Conversation {
-  id: string;
-  is_group: boolean;
-  title?: string;
-  last_message?: string;
-  updated_at: string;
-  participants: {
-    id: string;
-    name: string;
-    avatar_url?: string;
-  }[];
-}
-
-
-import { TextInput } from 'react-native';
+import { supabase } from 'lib/supabase';
+import { useRouter } from 'expo-router';
+import AuthGuard from '@components/AuthGuard';
+import { Ionicons } from '@expo/vector-icons';
+import CreateMessageModal from '@components/CreateMessageModal';
 
 export default function MessagesScreen() {
-  const [searchQuery, setSearchQuery] = useState('');
-  const [searchResults, setSearchResults] = useState<any[]>([]);
-
   const { colors } = useTheme();
   const router = useRouter();
-  const [conversations, setConversations] = useState<Conversation[]>([]);
   const [loading, setLoading] = useState(true);
+  const [conversations, setConversations] = useState<any[]>([]);
+  const [modalVisible, setModalVisible] = useState(false);
 
-  
-useEffect(() => {
-  if (searchQuery.length > 1) {
-    const searchUsers = async () => {
+  useEffect(() => {
+    const fetchConversations = async () => {
+      const {
+        data: { user },
+        error: userError,
+      } = await supabase.auth.getUser();
+
+      if (userError || !user) return;
+
       const { data, error } = await supabase
-        .from('profiles')
-        .select('id, name, avatar_url')
-        .ilike('name', `%${searchQuery}%`);
+        .from('conversations')
+        .select('id, participant1_id, participant2_id')
+        .or(`participant1_id.eq.${user.id},participant2_id.eq.${user.id}`);
 
-      if (!error) setSearchResults(data || []);
+      if (!error && data) {
+        setConversations(data);
+      }
+      setLoading(false);
     };
-    searchUsers();
-  } else {
-    setSearchResults([]);
-  }
 
     fetchConversations();
-
-    const channel = supabase
-      .channel('messages-thread')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'messages' }, () => {
-        fetchConversations();
-      })
-      .subscribe();
-
-    return () => {
-      supabase.removeChannel(channel);
-    };
   }, []);
 
-  const fetchConversations = async () => {
-    setLoading(true);
-    const { data, error } = await supabase.rpc('get_user_conversations');
-    if (error) console.error('Fetch error:', error);
-    else setConversations(data || []);
-    setLoading(false);
+  const getOtherParticipant = (conversation, userId) => {
+    return conversation.participant1_id === userId
+      ? conversation.participant2_id
+      : conversation.participant1_id;
   };
 
-  const openConversation = (id: string) => {
-    router.push(`/conversation?id=${id}`);
+  const handleOpenConversation = async (conversation) => {
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+
+    if (!user) return;
+
+    const otherId = getOtherParticipant(conversation, user.id);
+    router.push(`/conversation?recipient_id=${otherId}`);
   };
+
+  const openModal = () => setModalVisible(true);
+  const closeModal = () => setModalVisible(false);
+
+  const renderItem = ({ item }) => (
+    <TouchableOpacity onPress={() => handleOpenConversation(item)} style={styles.item}>
+      <Text style={{ color: colors.text }}>
+        Conversation with: {item.participant1_id} & {item.participant2_id}
+      </Text>
+    </TouchableOpacity>
+  );
 
   return (
-    <View style={[styles.container, { backgroundColor: colors.background }]}> 
-      <Text style={[styles.header, { color: colors.text }]}>Messages</Text>
+    <AuthGuard>
+      <View style={[styles.container, { backgroundColor: colors.background }]}>
+        {loading ? (
+          <ActivityIndicator size="large" color={colors.text} />
+        ) : (
+          <FlatList
+            data={conversations}
+            keyExtractor={(item) => item.id.toString()}
+            renderItem={renderItem}
+            ListEmptyComponent={<Text style={{ color: colors.text }}>No conversations yet.</Text>}
+          />
+        )}
 
-      <TextInput
-        style={{
-          backgroundColor: colors.card,
-          color: colors.text,
-          borderRadius: 10,
-          padding: 8,
-          marginBottom: 10,
-        }}
-        placeholder="Search users..."
-        placeholderTextColor={colors.textSecondary}
-        onChangeText={setSearchQuery}
-        value={searchQuery}
-      />
-      {searchResults.length > 0 ? (
-        <FlatList
-          data={searchResults}
-          keyExtractor={(item) => item.id}
-          renderItem={({ item }) => (
-            <TouchableOpacity
-              style={styles.card}
-              onPress={() => router.push(`/create-message?to=${item.id}`)}
-            >
-              <Text style={[styles.title, { color: colors.text }]}>
-                {item.name}
-              </Text>
-            </TouchableOpacity>
-          )}
-        />
-      ) : loading ? (
+        <TouchableOpacity style={[styles.fab, { backgroundColor: colors.primary }]} onPress={openModal}>
+          <Ionicons name="create-outline" size={28} color="#fff" />
+        </TouchableOpacity>
 
-        <ActivityIndicator size="large" color={colors.primary} />
-      ) : (
-        <FlatList
-          data={conversations}
-          keyExtractor={(item) => item.id}
-          renderItem={({ item }) => (
-            <TouchableOpacity style={styles.card} onPress={() => openConversation(item.id)}>
-              <Text style={[styles.title, { color: colors.text }]}> 
-                {item.is_group ? item.title : item.participants.map(p => p.name).join(', ')}
-              </Text>
-              <Text style={styles.subtitle}>{item.last_message}</Text>
-              <Text style={styles.time}>{new Date(item.updated_at).toLocaleString()}</Text>
-            </TouchableOpacity>
-          )}
-        />
-      )}
-
-      <TouchableOpacity
-        style={[styles.fab, { backgroundColor: colors.primary }]}
-        onPress={() => router.push('/create-message')}
-      >
-        <Ionicons name="create" size={24} color="#fff" />
-      </TouchableOpacity>
-    </View>
+        <CreateMessageModal visible={modalVisible} onClose={closeModal} />
+      </View>
+    </AuthGuard>
   );
 }
 
@@ -138,41 +103,19 @@ const styles = StyleSheet.create({
     flex: 1,
     padding: 16,
   },
-  header: {
-    fontSize: 24,
-    fontWeight: 'bold',
-    marginBottom: 12,
-  },
-  card: {
-    padding: 12,
-    marginBottom: 10,
-    borderRadius: 10,
-    elevation: 1,
-    backgroundColor: '#eee',
-  },
-  title: {
-    fontSize: 18,
-    fontWeight: 'bold',
-  },
-  subtitle: {
-    fontSize: 14,
-    marginTop: 4,
-    color: '#666',
-  },
-  time: {
-    fontSize: 12,
-    color: '#aaa',
-    marginTop: 2,
+  item: {
+    paddingVertical: 14,
+    borderBottomWidth: 1,
   },
   fab: {
     position: 'absolute',
     bottom: 20,
     right: 20,
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    alignItems: 'center',
+    borderRadius: 30,
+    width: 60,
+    height: 60,
     justifyContent: 'center',
-    elevation: 4,
+    alignItems: 'center',
+    elevation: 3,
   },
 });

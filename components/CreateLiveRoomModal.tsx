@@ -1,7 +1,17 @@
 import React, { useState } from 'react';
-import { View, Text, TextInput, Modal, TouchableOpacity, StyleSheet, Alert } from 'react-native';
+import {
+  View,
+  Text,
+  TextInput,
+  Modal,
+  TouchableOpacity,
+  StyleSheet,
+  Alert,
+} from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { supabase } from '@/lib/supabase';
+import { useRouter } from 'expo-router';
+import { supabase } from 'lib/supabase';
+import { SUPABASE_EDGE_FUNCTIONS } from 'supabase/functions/constants';
 import { useTheme } from '@components/ThemeSettings';
 
 interface Props {
@@ -12,13 +22,17 @@ interface Props {
 
 export default function CreateLiveRoomModal({ visible, onClose, onSessionCreated }: Props) {
   const { colors } = useTheme();
+  const router = useRouter();
+
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
+  const [duration, setDuration] = useState('');
+  const [roomName, setRoomName] = useState('');
   const [loading, setLoading] = useState(false);
 
   const handleCreateSession = async () => {
-    if (!title.trim()) {
-      Alert.alert('Missing Title', 'Please enter a session title.');
+    if (!title.trim() || !roomName.trim()) {
+      Alert.alert('Missing Fields', 'Title and Room Name are required.');
       return;
     }
 
@@ -42,20 +56,58 @@ export default function CreateLiveRoomModal({ visible, onClose, onSessionCreated
         description,
         host_id: user.id,
         is_active: true,
+        duration: parseInt(duration),
+        room_name: roomName,
       })
       .select()
       .single();
 
-    setLoading(false);
+    if (error || !data) {
+      Alert.alert('Error', error?.message || 'Failed to create room.');
+      setLoading(false);
+      return;
+    }
 
-    if (error) {
-      Alert.alert('Error', error.message);
-    } else if (data) {
-      onSessionCreated(data.id);
+    try {
+      const { data: sessionData } = await supabase.auth.getSession();
+const accessToken = sessionData?.session?.access_token;
+
+const tokenRes = await fetch(SUPABASE_EDGE_FUNCTIONS.agoraTokenFunction, {
+  method: 'POST',
+  headers: {
+    Authorization: `Bearer ${accessToken}`,
+    'Content-Type': 'application/json',
+  },
+  body: JSON.stringify({
+  channelName: roomName,
+  uid: user.id,
+  role: 'host',
+}),
+});
+
+
+const responseJson = await tokenRes.json();
+if (!tokenRes.ok || !responseJson.token) {
+  throw new Error(responseJson.error || 'Agora token not received.');
+}
+const token = responseJson.token;
+
       setTitle('');
       setDescription('');
+      setDuration('');
+      setRoomName('');
       onClose();
+      onSessionCreated(data.id);
+      router.push({
+        pathname: `/host/${roomName}`,
+        query: { token },
+      });
+    } catch (err) {
+      console.error('Edge Function error:', err);
+      Alert.alert('Error', 'Failed to generate Agora token.');
     }
+
+    setLoading(false);
   };
 
   return (
@@ -75,6 +127,23 @@ export default function CreateLiveRoomModal({ visible, onClose, onSessionCreated
             placeholderTextColor={colors.text + '99'}
             value={title}
             onChangeText={setTitle}
+          />
+
+          <TextInput
+            style={[styles.input, { borderColor: colors.border, color: colors.text }]}
+            placeholder="Room Name (no spaces)"
+            placeholderTextColor={colors.text + '99'}
+            value={roomName}
+            onChangeText={setRoomName}
+          />
+
+          <TextInput
+            style={[styles.input, { borderColor: colors.border, color: colors.text }]}
+            placeholder="Duration (minutes)"
+            placeholderTextColor={colors.text + '99'}
+            value={duration}
+            onChangeText={setDuration}
+            keyboardType="numeric"
           />
 
           <TextInput
@@ -139,3 +208,4 @@ const styles = StyleSheet.create({
     fontSize: 16,
   },
 });
+
