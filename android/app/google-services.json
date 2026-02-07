@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "369732494722",
+    "project_id": "canvas-cove-320c4",
+    "storage_bucket": "canvas-cove-320c4.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:369732494722:android:b24d63b903b20099391b9b",
+        "android_client_info": {
+          "package_name": "com.dantetoppi.artsocialexplore"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDjwPNoJ2IOMrCY7WRYR2F6A3qG7LycAhw"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
