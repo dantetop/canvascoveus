@@ -2,18 +2,24 @@
   "expo": {
     "name": "Canvas Cove",
     "slug": "art-social-explore",
-    "scheme": "canvascove",
-    "deepLinks": [
-      "canvascove://*"
-    ],
     "version": "1.0.0",
+    "platforms": [
+      "android",
+      "ios"
+    ],
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
+    "scheme": "canvascove",
     "userInterfaceStyle": "automatic",
     "splash": {
       "image": "./assets/images/splash.png",
       "resizeMode": "contain",
       "backgroundColor": "#000000"
+    },
+    "updates": {
+      "fallbackToCacheTimeout": 0,
+      "enabled": true,
+      "url": "https://u.expo.dev/2fb04954-ddd4-497b-a52e-88a5181d5031"
     },
     "extra": {
       "eas": {
@@ -22,7 +28,8 @@
     },
     "android": {
       "package": "com.dantetoppi.artsocialexplore",
-      "versionCode": 260,
+      "googleServicesFile": "./android/app/google-services.json",
+      "versionCode": 1405,
       "permissions": [
         "CAMERA",
         "RECORD_AUDIO"
@@ -30,10 +37,25 @@
       "adaptiveIcon": {
         "foregroundImage": "./assets/images/adaptive-icon.png",
         "backgroundColor": "#FFFFFF"
+      },
+      "config": {
+        "googleMobileAdsAppId": "ca-app-pub-7092357907128719~1034535947"
       }
     },
     "plugins": [
-      "expo-router"
-    ]
+      "expo-router",
+      "expo-localization"
+    ],
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "ios": {
+      "config": {
+        "googleMobileAdsAppId": "ca-app-pub-7092357907128719~1034535947"
+      }
+    }
+  },
+  "react-native-google-mobile-ads": {
+    "android_app_id": "ca-app-pub-7092357907128719~1034535947"
   }
 }
