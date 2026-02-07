@@ -16,7 +16,7 @@ web-build/
 
 ios
 android
-
+!android/google-services.json
 # macOS
 .DS_Store
 
