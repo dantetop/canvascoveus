@@ -20,6 +20,13 @@ android
 # macOS
 .DS_Store
 
+# --- secrets (DO NOT COMMIT) ---
+supabase/.env
+supabase/.env.*
+*service-account*.json
+canvascove-fb5de-service-account.json
+
+
 # Temporary files created by Metro to check the health of the file watcher
 .metro-health-check*
 
