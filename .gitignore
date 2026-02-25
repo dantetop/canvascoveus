@@ -76,4 +76,6 @@ yarn-error.*
 .DS_Store
 *.log
 .env
-.env.*
+.env.*canvascove-fb5de-service-account.json
+supabase/.env
+google-services.json
