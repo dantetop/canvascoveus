@@ -1,142 +1,153 @@
 import React, { useEffect, useState } from 'react';
 import { Ionicons } from '@expo/vector-icons';
 import { supabase } from 'lib/supabase';
-import { useTheme } from '../components/ThemeSettings';
+import { useTheme } from '@components/ThemeSettings';
 import {
   Alert,
-  ScrollView,
+  FlatList,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
-  Image,
 } from 'react-native';
 import { useRouter } from 'expo-router';
+import LiveThumbnail from '@components/LiveThumbnail';
+import { useFocusEffect } from '@react-navigation/native';
 
 interface ClassroomSession {
   id: string;
+  room_name: string;
   title: string;
   instructor_id: string;
   description: string;
   is_live: boolean;
+  is_active: boolean;
   viewer_count: number;
   thumbnail_url: string;
   created_at: string;
+  host_id: string;
+  host_uid: number;
+  item: string
   users?: {
     username: string;
+    avatar_url?: string;
+
   };
 }
 
 export default function ClassroomPage() {
+  const [refreshing, setRefreshing] = useState(false);
   const { colors } = useTheme();
   const router = useRouter();
   const [selectedTab, setSelectedTab] = useState('live');
-  const [sessions, setSessions] = useState<ClassroomSession[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [items, setItems] = useState<ClassroomSession[]>([]);
+
+  useFocusEffect(
+  React.useCallback(() => {
+    if (selectedTab === 'live') {
+      loadItems();
+    }
+  }, [selectedTab])
+);
 
   useEffect(() => {
-    loadSessions();
+    if (selectedTab === 'live') loadItems();
   }, [selectedTab]);
 
-  const loadSessions = async () => {
+  const handleRefresh = async () => {
     try {
-      const { data, error } = await supabase
-        .from('classroom_sessions')
-        .select(`
-          *,
-          users!classroom_sessions_instructor_id_fkey(username)
-        `)
-        .eq('is_live', selectedTab === 'live')
-        .order('created_at', { ascending: false });
-
-      if (error) throw error;
-      setSessions(data || []);
-    } catch (error) {
-      console.error('Error loading sessions:', error);
-      Alert.alert('Error', 'Failed to load classroom sessions');
+      setRefreshing(true);
+      await loadItems();
+    } catch (err) {
+      console.error('Refresh error:', err);
     } finally {
-      setLoading(false);
+      setRefreshing(false);
     }
   };
 
-  const joinSession = async (sessionId: string) => {
-    try {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) {
-        Alert.alert('Error', 'Please login to join sessions');
-        return;
-      }
+  const loadItems = async (): Promise<void> => {
+  try {
+    const { data, error } = await supabase
+      .from('live_rooms')
+    .select(`
+    room_name,
+    title,
+    host_id,
+    host_uid,
+    is_paid,
+    duration_minutes,
+    created_at,
+    users:host_id (
+      username,
+      avatar_url
+    )
+  `)
+    .eq('is_active', true)
+    .neq('room_name', 'temp')       // ✅ add
+    .not('host_uid', 'is', null) 
+    .order('created_at', { ascending: false })
+    .gt('created_at', new Date(Date.now() - 10 * 60 * 1000).toISOString());
 
-      const session = sessions.find(s => s.id === sessionId);
-      const newViewerCount = (session?.viewer_count || 0) + 1;
+    if (error) throw error;
 
-      await supabase
-        .from('classroom_sessions')
-        .update({ viewer_count: newViewerCount })
-        .eq('id', sessionId);
+    setItems(data || []);
+  } catch (error) {
+    console.error('Error loading sessions:', error);
+    Alert.alert('Error', 'Failed to load classroom sessions');
+  }
+};
 
-      router.push(`/host/${sessionId}`);
-    } catch (error) {
-      console.error('Error joining session:', error);
-      Alert.alert('Error', 'Failed to join session');
-    }
-  };
 
-  const renderSession = (session: ClassroomSession) => (
+  const renderItem = (item: any) => (
     <TouchableOpacity
-      key={session.id}
-      style={[styles.streamCard, { backgroundColor: colors.surface }]}
-      onPress={() => joinSession(session.id)}
-    >
-      <View style={styles.thumbnailContainer}>
-        <Image
-          source={{
-            uri: session.thumbnail_url || 'https://picsum.photos/300/200?live=' + session.id
-          }}
-          style={styles.thumbnail}
-        />
-        {session.is_live && (
-          <View style={styles.liveIndicator}>
-            <Text style={styles.liveText}>LIVE</Text>
-          </View>
-        )}
-        <View style={styles.viewerCount}>
-          <Ionicons name="eye" size={14} color="#fff" />
-          <Text style={styles.viewerText}>{session.viewer_count}</Text>
-        </View>
-      </View>
-      <View style={styles.streamInfo}>
-        <Text style={[styles.streamTitle, { color: colors.text }]}>{session.title}</Text>
-        <Text style={[styles.instructorName, { color: colors.primary }]}>
-          by {session.users?.username || 'Unknown'}
-        </Text>
-        {session.description && (
-          <Text style={[styles.description, { color: colors.textSecondary }]} numberOfLines={2}>
-            {session.description}
-          </Text>
-        )}
-      </View>
-    </TouchableOpacity>
+  onPress={() => router.push(`/classroom/${item.room_name}`)}
+  style={{
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 12,
+    paddingHorizontal: 8,
+    borderRadius: 12,
+    backgroundColor: 'transparent',
+    marginBottom: 12,
+  }}
+>
+  <LiveThumbnail
+    roomName={item.room_name}
+    hostUid={item.host_uid}
+    avatar={item.users?.avatar_url}
+  />
+
+  <View style={{ marginLeft: 12, flex: 1 }}>
+    <Text style={{ color: colors.text, fontSize: 14, fontWeight: 'bold' }} numberOfLines={1}>
+      {item.title || 'Untitled Stream'}
+    </Text>
+    <Text style={{ color: colors.textSecondary, fontSize: 13 }}>
+      {item.is_paid ? 'Paid' : 'Free'} – {item.duration_minutes} min
+    </Text>
+  </View>
+</TouchableOpacity>
   );
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
-      <Text style={[styles.title, { color: colors.text }]}>Live Classroom</Text>
+      <Text style={[styles.title, { color: colors.text }]}>Live Classrooms</Text>
 
       <View style={styles.tabContainer}>
         <TouchableOpacity
           style={[
             styles.tab,
             { backgroundColor: colors.surface },
-            selectedTab === 'live' && { backgroundColor: colors.primary }
+            selectedTab === 'live' && { backgroundColor: colors.primary },
           ]}
           onPress={() => setSelectedTab('live')}
         >
-          <Text style={[
-            styles.tabText,
-            { color: colors.textSecondary },
-            selectedTab === 'live' && { color: colors.background }
-          ]}>
+          <Text
+            style={[
+              styles.tabText,
+              { color: colors.textSecondary },
+              selectedTab === 'live' && { color: colors.background },
+            ]}
+          >
             🔴 Live Now
           </Text>
         </TouchableOpacity>
@@ -144,37 +155,43 @@ export default function ClassroomPage() {
           style={[
             styles.tab,
             { backgroundColor: colors.surface },
-            selectedTab === 'upcoming' && { backgroundColor: colors.primary }
+            selectedTab === 'upcoming' && { backgroundColor: colors.primary },
           ]}
           onPress={() => setSelectedTab('upcoming')}
         >
-          <Text style={[
-            styles.tabText,
-            { color: colors.textSecondary },
-            selectedTab === 'upcoming' && { color: colors.background }
-          ]}>
-            📅 Recorded
+          <Text
+            style={[
+              styles.tabText,
+              { color: colors.textSecondary },
+              selectedTab === 'upcoming' && { color: colors.background },
+            ]}
+          >
+            📅  Recorded
           </Text>
         </TouchableOpacity>
       </View>
 
-      <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
-        <View style={styles.streamsContainer}>
-          {sessions.length === 0 ? (
-            <View style={styles.emptyContainer}>
-              <Ionicons name="videocam-outline" size={64} color={colors.textSecondary} />
-              <Text style={[styles.emptyText, { color: colors.text }]}>
-                {selectedTab === 'live' ? 'No live sessions' : 'No recorded sessions'}
-              </Text>
-              <Text style={[styles.emptySubtext, { color: colors.textSecondary }]}>
-                {selectedTab === 'live' ? 'Start a live stream from the create tab!' : 'Check back later for recordings'}
-              </Text>
-            </View>
-          ) : (
-            sessions.map(renderSession)
-          )}
-        </View>
-      </ScrollView>
+      <FlatList
+        data={items}
+        keyExtractor={(item) => item.id}
+        renderItem={({ item }) => renderItem(item)}
+        refreshing={refreshing}
+        onRefresh={handleRefresh}
+        contentContainerStyle={styles.streamsContainer}
+        ListEmptyComponent={
+          <View style={styles.emptyContainer}>
+            <Ionicons name="videocam-outline" size={64} color={colors.textSecondary} />
+            <Text style={[styles.emptyText, { color: colors.text }]}>
+              {selectedTab === 'live' ? 'No live sessions' : 'No recorded sessions'}
+            </Text>
+            <Text style={[styles.emptySubtext, { color: colors.textSecondary }]}>
+              {selectedTab === 'live'
+                ? 'Start a live stream from the create tab!'
+                : 'Check back later for recordings'}
+            </Text>
+          </View>
+        }
+      />
     </View>
   );
 }
@@ -205,9 +222,6 @@ const styles = StyleSheet.create({
   tabText: {
     fontWeight: '600',
   },
-  content: {
-    flex: 1,
-  },
   streamsContainer: {
     paddingHorizontal: 20,
   },
@@ -218,11 +232,6 @@ const styles = StyleSheet.create({
   },
   thumbnailContainer: {
     position: 'relative',
-  },
-  thumbnail: {
-    width: '100%',
-    height: 180,
-    resizeMode: 'cover',
   },
   liveIndicator: {
     position: 'absolute',

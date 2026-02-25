@@ -1,7 +1,7 @@
 // components/ThemeSettings.tsx
 
 import React, { useState, useEffect, createContext, useContext } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Alert } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, Alert, ColorValue } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
@@ -9,15 +9,23 @@ interface ThemeContextType {
   isDarkMode: boolean;
   toggleTheme: () => void;
   colors: {
-    secondaryText: ColorValue | undefined;
-    background: string;
-    surface: string;
-    text: string;
-    textSecondary: string;
-    primary: string;
-    border: string;
-    card: string; // ✅ added card property to context type
-  };
+  background: string;
+  surface: string;
+  layout: string;
+  text: string;
+  textSecondary: string;
+  title: string;          // ✅ add (you already use it in object)
+  primary: string;
+  border: string;
+  card: string;
+  muted: string;          // ✅ make string (you set "#fff")
+  chatbubble: string;
+  toggle: string;
+
+  // ✅ story ring
+  storyRingGradient: string[];
+  storyRingGlow: string;
+};
 }
 
 const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
@@ -59,13 +67,20 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   };
 
   const colors = {
-    background: isDarkMode ? '#000' : '#fff',
+    background: isDarkMode ? '#111' : '#fff',
     surface: isDarkMode ? '#111' : '#f5f5f5',
-    text: isDarkMode ? '#fff' : '#000',
-    textSecondary: isDarkMode ? '#666' : '#999',
+    text: isDarkMode ? '#f5f5f5f1' : '#111',
+    textSecondary: isDarkMode ? '#fff' : '#111',
+    title: isDarkMode ? '#fff' : '#111',
     primary: '#FF6B6B',
-    border: isDarkMode ? '#333' : '#ddd',
-    card: isDarkMode ? '#1a1a1a' : '#fff', // ✅ added card
+    border: isDarkMode ? '#333' : '#999',
+    card: isDarkMode ? '#1a1a1a' : '#f5f5f5',
+    muted: isDarkMode ? '#fff' : '#fff',
+    layout: isDarkMode ? '#f5f5f5f1' : '#222',
+    chatbubble: isDarkMode ? '#f5f5f5' : '#999',
+    toggle: isDarkMode ? '#3e59b3' : '#3e59b3',
+    storyRingGradient: ["#feda75", "#fa7e1e", "#d62976", "#962fbf", "#4f5bd5"],
+    storyRingGlow: "#4CC9F0",
   };
 
   return (

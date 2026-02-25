@@ -3,10 +3,13 @@
     "name": "Canvas Cove",
     "slug": "art-social-explore",
     "version": "1.0.0",
-    "platforms": [
-      "android",
-      "ios"
-    ],
+    "platforms": ["android", "ios", "web"],
+
+    "web": {
+      "bundler": "metro",
+      "output": "static"
+    },
+
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "canvascove",
@@ -28,12 +31,10 @@
     },
     "android": {
       "package": "com.dantetoppi.artsocialexplore",
-      "googleServicesFile": "./android/app/google-services.json",
-      "versionCode": 1405,
-      "permissions": [
-        "CAMERA",
-        "RECORD_AUDIO"
-      ],
+      "versionCode": 1413,
+      "googleServicesFile": "./google-services.json",
+      "softwareKeyboardLayoutMode": "resize",
+      "permissions": ["CAMERA", "RECORD_AUDIO"],
       "adaptiveIcon": {
         "foregroundImage": "./assets/images/adaptive-icon.png",
         "backgroundColor": "#FFFFFF"
@@ -42,17 +43,31 @@
         "googleMobileAdsAppId": "ca-app-pub-7092357907128719~1034535947"
       }
     },
+    "ios": {
+      "bundleIdentifier": "com.dantetoppi.canvascove",
+      "buildNumber": "1",
+      "supportsTablet": true,
+      "config": {
+        "googleMobileAdsAppId": "ca-app-pub-7092357907128719~1034535947"
+      },
+      "infoPlist": {
+        "NSCameraUsageDescription": "Canvas Cove uses your camera for livestreams, calls, and creating posts.",
+        "NSMicrophoneUsageDescription": "Canvas Cove uses your microphone for livestreams, calls, and voice features.",
+        "NSPhotoLibraryUsageDescription": "Canvas Cove uses your photo library so you can upload profile photos and posts.",
+        "NSPhotoLibraryAddUsageDescription": "Canvas Cove saves media to your photo library when you choose to download it.",
+        "NSUserTrackingUsageDescription": "Canvas Cove uses this permission to show more relevant ads and improve ad performance.",
+        "ITSAppUsesNonExemptEncryption": false
+      }
+    },
     "plugins": [
       "expo-router",
-      "expo-localization"
+      "expo-localization",
+      "expo-notifications",
+      "expo-video",
+      "expo-audio"
     ],
     "runtimeVersion": {
       "policy": "appVersion"
-    },
-    "ios": {
-      "config": {
-        "googleMobileAdsAppId": "ca-app-pub-7092357907128719~1034535947"
-      }
     }
   },
   "react-native-google-mobile-ads": {

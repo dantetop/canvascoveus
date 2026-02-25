@@ -1,34 +1,29 @@
-import { serve } from 'https://deno.land/std@0.177.0/http/server.ts';
+import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { corsHeaders } from '../_shared/cors.ts';
 
 serve(async (req) => {
-  // Handle CORS preflight
-  if (req.method === 'OPTIONS') {
-    return new Response('ok', { headers: corsHeaders });
+  if (req.method !== 'POST') {
+    return new Response('Method Not Allowed', { status: 405, headers: corsHeaders });
   }
 
   try {
-    const { content, artwork_id, parent_id } = await req.json();
+    const { artwork_id, content, parent_id } = await req.json();
     const authHeader = req.headers.get('Authorization');
     const token = authHeader?.replace('Bearer ', '');
 
-    if (!token || !content || !artwork_id) {
-      return new Response(
-        JSON.stringify({ error: 'Missing token, artwork ID, or content' }),
-        { status: 400, headers: corsHeaders }
-      );
+    if (!token || !artwork_id || !content) {
+      return new Response(JSON.stringify({ error: 'Missing fields or token' }), {
+        status: 400,
+        headers: corsHeaders,
+      });
     }
 
     const supabase = createClient(
       Deno.env.get('SUPABASE_URL')!,
       Deno.env.get('SUPABASE_ANON_KEY')!,
       {
-        global: {
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-        },
+        global: { headers: { Authorization: `Bearer ${token}` } },
       }
     );
 
@@ -44,42 +39,26 @@ serve(async (req) => {
       });
     }
 
-    const { error: insertError } = await supabase.from('comments').insert([
-      {
-        user_id: user.id,
-        artwork_id,
-        content,
-        parent_id: parent_id ?? null,
-      },
-    ]);
+    const { data, error } = await supabase.from('comments').insert({
+      artwork_id,
+      user_id: user.id,
+      content,
+      parent_id,
+    });
 
-    if (insertError) {
-      return new Response(JSON.stringify({ error: insertError.message }), {
+    if (error) {
+      return new Response(JSON.stringify({ error: error.message }), {
         status: 500,
         headers: corsHeaders,
       });
     }
 
-    const { data: artwork, error: artworkError } = await supabase
-      .from('artworks')
-      .select('user_id')
-      .eq('id', artwork_id)
-      .single();
-
-    if (!artworkError && artwork?.user_id && artwork.user_id !== user.id) {
-      await supabase.from('notifications').insert({
-        user_id: artwork.user_id,
-        message: `${user.user_metadata.username || 'Someone'} commented on your post.`,
-        seen: false,
-      });
-    }
-
-    return new Response(JSON.stringify({ success: true }), {
+    return new Response(JSON.stringify({ success: true, comment: data }), {
       status: 200,
       headers: corsHeaders,
     });
   } catch (e) {
-    console.error('Unexpected error:', e);
+    console.error('Error inserting comment:', e);
     return new Response(JSON.stringify({ error: 'Internal Server Error' }), {
       status: 500,
       headers: corsHeaders,

@@ -3,9 +3,10 @@ export const SUPABASE_EDGE_FUNCTIONS = {
   commentFunction: 'https://vbgeyjtjfxvajhscqazh.supabase.co/functions/v1/comments',
   bookmarkFunction: 'https://vbgeyjtjfxvajhscqazh.supabase.co/functions/v1/bookmark',
   notifyFollowersFunction: 'https://vbgeyjtjfxvajhscqazh.supabase.co/functions/v1/notify-followers',
-  messageFunction: 'https://vbgeyjtjfxvajhscqazh.supabase.co/functions/v1/message',
+  messagesFunction: 'https://vbgeyjtjfxvajhscqazh.supabase.co/functions/v1/messages',
   conversationFunction: 'https://vbgeyjtjfxvajhscqazh.supabase.co/functions/v1/conversation',
   createThreadFunction: 'https://vbgeyjtjfxvajhscqazh.supabase.co/functions/v1/create-thread',
   markProFunction: 'https://vbgeyjtjfxvajhscqazh.supabase.co/functions/v1/mark-pro',
-  agoraTokenFunction: 'https://vbgeyjtjfxvajhscqazh.supabase.co/functions/v1/agora-token',
+  agoraTokenFunction: 'https://agora-token-api.vercel.app/api/agora-token',
+  sendNotificationFunction: 'https://agora-token-api.vercel.app/api/send-notification',
 };

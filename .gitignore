@@ -64,3 +64,9 @@ yarn-error.*
 *.tsbuildinfo
 
 # @end expo-cli
+
+# misc
+.DS_Store
+*.log
+.env
+.env.*

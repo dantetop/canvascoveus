@@ -1,7 +1,7 @@
 const fs = require('fs');
 const path = './app.json';
 
-const MIN_VERSION_CODE = 200;
+const MIN_VERSION_CODE = 1290;
 
 const appJson = JSON.parse(fs.readFileSync(path, 'utf8'));
 

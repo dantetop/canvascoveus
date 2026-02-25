@@ -1,21 +1,30 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, ScrollView, StyleSheet, TouchableOpacity, Image, Alert } from 'react-native';
+import {
+  View,
+  Text,
+  StyleSheet,
+  RefreshControl,
+  FlatList,
+  ActivityIndicator,
+} from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { supabase } from 'lib/supabase';
 import { useTheme } from '@components/ThemeSettings';
+import MarketplaceCard from '@components/MarketplaceCard';
 
 interface MarketplaceItem {
   id: string;
   title: string;
   description: string;
   price: number;
-  image_url: string;
+  media_url: string;
   seller_id: string;
   category: string;
   condition: string;
   created_at: string;
   users?: {
     username: string;
+    avatar_url?: string;
   };
 }
 
@@ -23,87 +32,81 @@ export default function Marketplace() {
   const { colors } = useTheme();
   const [items, setItems] = useState<MarketplaceItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
 
   useEffect(() => {
     fetchItems();
   }, []);
 
   const fetchItems = async () => {
-  try {
-    const { data, error } = await supabase
-      .from('marketplace_items')
-      .select('*, users:profiles(username, avatar_url)')
-      .order('created_at', { ascending: false });
+    try {
+      const { data, error } = await supabase
+        .from('marketplace_items')
+        .select('*, users(username, avatar_url)')
+        .order('created_at', { ascending: false });
 
-    if (error) throw error;
-    setItems(data || []);
-  } catch (error) {
-    console.error('Error fetching items:', error);
-  } finally {
-    setLoading(false);
-  }
-};
-
-
-  const handleItemPress = (item: MarketplaceItem) => {
-    Alert.alert(
-      item.title,
-      `Price: $${item.price}\nSeller: ${item.users?.username || 'Unknown'}\n\n${item.description}`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        { text: 'Contact Seller', onPress: () => Alert.alert('Success', 'Message sent to seller!') }
-      ]
-    );
+      if (error) throw error;
+      setItems(data || []);
+    } catch (error) {
+      console.error('Error fetching items:', error);
+    } finally {
+      setLoading(false);
+    }
   };
+
+  const onRefresh = async () => {
+    setRefreshing(true);
+    await fetchItems();
+    setRefreshing(false);
+  };
+
+  const renderItem = ({ item }: { item: MarketplaceItem }) => (
+    <View style={styles.cardWrapper}>
+      <MarketplaceCard item={item} />
+    </View>
+  );
 
   if (loading) {
     return (
       <View style={[styles.container, styles.centered, { backgroundColor: colors.background }]}>
-        <Text style={[styles.loadingText, { color: colors.textSecondary }]}>Loading marketplace...</Text>
+        <ActivityIndicator size="large" color={colors.primary} />
       </View>
     );
   }
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
-      <ScrollView style={styles.content}>
-        <View style={styles.header}>
-          <Ionicons name="storefront" size={32} color={colors.primary} />
-          <Text style={[styles.title, { color: colors.text }]}>Marketplace</Text>
+      <View style={styles.header}>
+        <Ionicons name="storefront-outline" size={32} color={colors.primary} />
+        <Text style={[styles.title, { color: colors.text }]}>Marketplace</Text>
+      </View>
+
+      {items.length === 0 ? (
+        <View style={styles.emptyContainer}>
+          <Ionicons name="bag-outline" size={64} color={colors.textSecondary} />
+          <Text style={[styles.emptyText, { color: colors.text }]}>No items for sale</Text>
+          <Text style={[styles.emptySubtext, { color: colors.textSecondary }]}>
+            List an item from the create tab!
+          </Text>
         </View>
-        
-        {items.length === 0 ? (
-          <View style={styles.emptyContainer}>
-            <Ionicons name="bag-outline" size={64} color={colors.textSecondary} />
-            <Text style={[styles.emptyText, { color: colors.text }]}>No items for sale</Text>
-            <Text style={[styles.emptySubtext, { color: colors.textSecondary }]}>List an item from the create tab!</Text>
-          </View>
-        ) : (
-          <View style={styles.itemGrid}>
-            {items.map((item) => (
-              <TouchableOpacity 
-                key={item.id} 
-                style={[styles.item, { backgroundColor: colors.surface }]}
-                onPress={() => handleItemPress(item)}
-              >
-                <Image 
-                  source={{ uri: item.image_url || 'https://picsum.photos/200/150?item=' + item.id }} 
-                  style={styles.itemImage} 
-                />
-                <Text style={[styles.itemTitle, { color: colors.text }]} numberOfLines={2}>
-                  {item.title}
-                </Text>
-                <Text style={[styles.itemPrice, { color: colors.primary }]}>
-                  ${item.price.toFixed(2)}
-                </Text>
-                <Text style={[styles.sellerName, { color: colors.textSecondary }]}>
-                  by {item.users?.username || 'Unknown'}
-                </Text>
-              </TouchableOpacity>
-            ))}
-          </View>
-        )}
-      </ScrollView>
+      ) : (
+        <FlatList
+          data={items}
+          keyExtractor={(item) => item.id}
+          renderItem={renderItem}
+          numColumns={2}
+          columnWrapperStyle={styles.row}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={onRefresh}
+              tintColor={colors.primary}
+            />
+          }
+          contentContainerStyle={styles.listContent}
+          showsVerticalScrollIndicator={false}
+        />
+      )}
     </View>
   );
 }
@@ -116,17 +119,12 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
-  loadingText: {
-    fontSize: 16,
-  },
-  content: {
-    flex: 1,
-    padding: 20,
-  },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: 30,
+    marginTop: 20,
+    paddingHorizontal: 20,
+    marginBottom: 20,
   },
   title: {
     fontSize: 28,
@@ -148,35 +146,16 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginTop: 5,
   },
-  itemGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
+  listContent: {
+    paddingHorizontal: 16,
+    paddingBottom: 32,
+  },
+  row: {
     justifyContent: 'space-between',
+    marginBottom: 16,
   },
-  item: {
-    width: '48%',
-    borderRadius: 12,
-    padding: 12,
-    marginBottom: 15,
-  },
-  itemImage: {
-    height: 120,
-    borderRadius: 8,
-    marginBottom: 10,
-    resizeMode: 'cover',
-  },
-  itemTitle: {
-    fontSize: 14,
-    fontWeight: '600',
-    marginBottom: 5,
-    minHeight: 35,
-  },
-  itemPrice: {
-    fontSize: 16,
-    fontWeight: 'bold',
-    marginBottom: 3,
-  },
-  sellerName: {
-    fontSize: 12,
+  cardWrapper: {
+    flex: 1,
+    marginHorizontal: 8,
   },
 });

@@ -1,23 +1,115 @@
 {
+  "cli": {
+    "version": ">= 3.15.0"
+  },
   "build": {
-    "preview": {
-      "developmentClient": false,
+    "development": {
+      "developmentClient": true,
       "distribution": "internal",
+      "channel": "development",
       "android": {
         "buildType": "apk"
       },
       "ios": {
-        "simulator": true
+        "simulator": false
+      },
+      "env": {
+        "EXPO_PUBLIC_SUPABASE_URL": "https://vbgeyjtjfxvajhscqazh.supabase.co",
+        "EXPO_PUBLIC_SUPABASE_ANON_KEY": "YOUR_SUPABASE_ANON_KEY",
+        "EXPO_PUBLIC_AGORA_APP_ID": "8959e9790b304d52a6b1e743c4bc697b",
+        "EXPO_PUBLIC_AGORA_TOKEN_ENDPOINT": "https://agora-token-api.vercel.app/api/agora-token"
       }
     },
-    "production": {
+    "preview": {
+      "developmentClient": false,
+      "distribution": "internal",
+      "channel": "preview",
       "android": {
         "buildType": "app-bundle"
       },
       "ios": {
         "simulator": false
+      },
+      "env": {
+        "EXPO_PUBLIC_SUPABASE_URL": "https://vbgeyjtjfxvajhscqazh.supabase.co",
+        "EXPO_PUBLIC_SUPABASE_ANON_KEY": "YOUR_SUPABASE_ANON_KEY",
+        "EXPO_PUBLIC_AGORA_APP_ID": "8959e9790b304d52a6b1e743c4bc697b",
+        "EXPO_PUBLIC_AGORA_TOKEN_ENDPOINT": "https://agora-token-api.vercel.app/api/agora-token"
+      }
+    },
+    "internal": {
+      "distribution": "internal",
+      "channel": "internal",
+      "android": {
+        "buildType": "app-bundle"
+      },
+      "ios": {
+        "simulator": false
+      },
+      "env": {
+        "EXPO_PUBLIC_SUPABASE_URL": "https://vbgeyjtjfxvajhscqazh.supabase.co",
+        "EXPO_PUBLIC_SUPABASE_ANON_KEY": "YOUR_SUPABASE_ANON_KEY",
+        "EXPO_PUBLIC_AGORA_APP_ID": "8959e9790b304d52a6b1e743c4bc697b",
+        "EXPO_PUBLIC_AGORA_TOKEN_ENDPOINT": "https://agora-token-api.vercel.app/api/agora-token"
+      }
+    },
+    "closed-alpha": {
+      "distribution": "internal",
+      "channel": "closed-alpha",
+      "android": {
+        "buildType": "app-bundle"
+      },
+      "ios": {
+        "simulator": false
+      },
+      "env": {
+        "EXPO_PUBLIC_SUPABASE_URL": "https://vbgeyjtjfxvajhscqazh.supabase.co",
+        "EXPO_PUBLIC_SUPABASE_ANON_KEY": "YOUR_SUPABASE_ANON_KEY",
+        "EXPO_PUBLIC_AGORA_APP_ID": "8959e9790b304d52a6b1e743c4bc697b",
+        "EXPO_PUBLIC_AGORA_TOKEN_ENDPOINT": "https://agora-token-api.vercel.app/api/agora-token"
+      }
+    },
+    "closed-canvas-cove-test": {
+      "distribution": "store",
+      "channel": "closed-canvas-cove-test",
+      "android": {
+        "buildType": "app-bundle"
+      },
+      "ios": {
+        "simulator": false
+      },
+      "env": {
+        "EXPO_PUBLIC_SUPABASE_URL": "https://vbgeyjtjfxvajhscqazh.supabase.co",
+        "EXPO_PUBLIC_SUPABASE_ANON_KEY": "YOUR_SUPABASE_ANON_KEY",
+        "EXPO_PUBLIC_AGORA_APP_ID": "8959e9790b304d52a6b1e743c4bc697b",
+        "EXPO_PUBLIC_AGORA_TOKEN_ENDPOINT": "https://agora-token-api.vercel.app/api/agora-token"
+      }
+    },
+    "production": {
+      "distribution": "store",
+      "channel": "production",
+      "android": {
+        "buildType": "app-bundle"
+      },
+      "ios": {
+        "simulator": false
+      },
+      "env": {
+        "EXPO_PUBLIC_SUPABASE_URL": "https://vbgeyjtjfxvajhscqazh.supabase.co",
+        "EXPO_PUBLIC_SUPABASE_ANON_KEY": "YOUR_SUPABASE_ANON_KEY",
+        "EXPO_PUBLIC_AGORA_APP_ID": "8959e9790b304d52a6b1e743c4bc697b",
+        "EXPO_PUBLIC_AGORA_TOKEN_ENDPOINT": "https://agora-token-api.vercel.app/api/agora-token"
+      }
+    }
+  },
+  "submit": {
+    "production": {
+      "android": {
+        "track": "production"
+      },
+      "ios": {
+        "appleId": "your-apple-id@example.com"
       }
     }
   }
 }
-

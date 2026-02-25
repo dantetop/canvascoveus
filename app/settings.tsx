@@ -9,14 +9,24 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { useTheme } from '@components/ThemeSettings';
+import  ThemeSettings, { useTheme } from '@components/ThemeSettings';
 import { supabase } from 'lib/supabase';
 import AccountSettings from '@components/AccountSettings';
 import NotificationSettings from '@components/NotificationSettings';
-import ThemeSettings from '@components/ThemeSettings';
 import LanguageSettings from '@components/LanguageSettings';
 
+
+
+
+
 const Bookmarks = React.lazy(() => import('@components/screens/bookmarks'));
+const FollowRequests = React.lazy(() => import('@components/screens/followrequests'));
+const BoostArtworks = React.lazy(() => import('@components/screens/boostartworks'));
+const BlockedUsers = React.lazy(() => import('@components/screens/blockedusers'));
+const SupportCreator = React.lazy(() => import('@components/screens/supportcreator'));
+const Cove = React.lazy(() => import('@components/screens/mycoves'));
+const JoinedCoves = React.lazy(() => import('@components/screens/joinedcoves'));
+const Help = React.lazy(() => import('@components/screens/help'));
 
 export default function Settings() {
   const router = useRouter();
@@ -48,19 +58,79 @@ export default function Settings() {
   const settingsOptions = [
     {
       id: 'account',
-      icon: 'person',
+      icon: 'person-outline',
       title: 'Account Settings',
       subtitle: 'Personal details, privacy, Password',
     },
+     {
+      id: 'safety',
+      icon: 'shield-outline',
+      title: 'Account Safety',
+      subtitle: 'Blocked Users',
+    },
     {
       id: 'notifications',
-      icon: 'notifications',
+      icon: 'notifications-outline',
       title: 'Notifications',
       subtitle: 'Message, group & call tones',
     },
     {
+      id: 'bookmarks',
+      icon: 'bookmark-outline',
+      title: 'Bookmarks',
+      subtitle: 'Saved posts, artworks and marketplace items',
+    },
+    {
+      id: 'followrequests',
+      icon: 'person',
+      title: 'Follow Requests',
+      subtitle: 'People Requesting to Follow You',
+    },
+    {
+      id: 'cove',
+      icon: 'person-circle-outline',
+      title: 'Coves You Have Created',
+      subtitle: 'View and edit your cove',
+    },
+     {
+      id: 'joinedcoves',
+      icon: 'people-outline',
+      title: 'Coves You Have Joined',
+      subtitle: 'View the coves you have joined',
+    },
+    {
+      id: 'coverequests',
+      icon: 'people-outline',
+      title: 'Cove Member Requests',
+      subtitle: 'People requesting to join your Cove',
+    },
+    {
+      id: 'requeststatus',
+      icon: 'people-outline',
+      title: 'Sent Cove Requests',
+      subtitle: 'Coves you requested to join',
+    },
+    {
+      id: 'marketplacelistings',
+      icon: 'pricetags-outline',
+      title: 'Marketplace Listings',
+      subtitle: 'Edit your marketplace items',
+    },
+    {
+      id: 'categories',
+      icon: 'grid-outline',
+      title: 'Categories',
+      subtitle: "Custom Interests",
+    },
+    {
+      id: 'boostartworks',
+      icon: 'star-outline',
+      title: 'Boost Your Artwork',
+      subtitle: "Get a free 24hr boost! ",
+    },
+    {
       id: 'theme',
-      icon: 'moon',
+      icon: 'moon-outline',
       title: 'Dark Mode',
       subtitle: 'Toggle dark/light theme',
     },
@@ -71,22 +141,22 @@ export default function Settings() {
       subtitle: "English (device's language)",
     },
     {
-      id: 'bookmarks',
-      icon: 'bookmark',
-      title: 'Bookmarks',
-      subtitle: 'Saved videos, posts and artworks',
-    },
-    {
       id: 'help',
-      icon: 'help-circle',
+      icon: 'help-circle-outline',
       title: 'Help',
       subtitle: 'Help center, FAQ, Contcat Us',
     },
     {
       id: 'about',
-      icon: 'information-circle',
+      icon: 'information-circle-outline',
       title: 'About',
       subtitle: 'Version, terms of service',
+    },
+    {
+      id: 'support',
+      icon: 'heart-outline',
+      title: 'Support the app creator',
+      subtitle: 'Support the creator to help make this app better.',
     },
   ];
 
@@ -94,10 +164,24 @@ export default function Settings() {
     switch (activeSection) {
       case 'account':
         return <AccountSettings />;
+      case 'safety':
+        return <BlockedUsers />;
       case 'notifications':
         return <NotificationSettings />;
       case 'theme':
         return <ThemeSettings />;
+        case 'boostartworks':
+  return (
+    <Suspense fallback={<Text style={{ color: colors.text }}>Loading Boost Artworks...</Text>}>
+      <BoostArtworks />
+    </Suspense>
+  );
+        case 'marketplacelistings':
+  const MarketplaceListings = require('@components/MarketplaceListings').default;
+        return <MarketplaceListings />;  
+      case 'categories':
+  const CategorySettings = require('@components/Categories').default;
+  return <CategorySettings />;
       case 'language':
         return <LanguageSettings />;
       case 'bookmarks':
@@ -106,9 +190,44 @@ export default function Settings() {
             <Bookmarks />
           </Suspense>
         );
+        case 'followrequests':
+        return (
+          <Suspense fallback={<Text style={{ color: colors.text }}>Loading...</Text>}>
+            <FollowRequests />
+          </Suspense>
+        );
+        case 'cove':
+        return (
+          <Suspense fallback={<Text style={{ color: colors.text }}>Loading...</Text>}>
+            <Cove />
+          </Suspense>
+        );
+         case 'joinedcoves':
+        return (
+          <Suspense fallback={<Text style={{ color: colors.text }}>Loading...</Text>}>
+            <JoinedCoves />
+          </Suspense>
+        );
+         case 'coverequests':
+  const CoveRequestsScreen = require('@components/screens/joinrequests').default;
+  return (
+    <CoveRequestsScreen />
+  );
+   case 'requeststatus':
+  const RequestStatusScreen = require('@components/screens/requeststatus').default;
+  return (
+    <RequestStatusScreen />
+  );
+   case 'help':
+  const HelpScreen = require('@components/screens/help').default;
+  return (
+    <Help />
+  );
       case 'about':
         const AboutApp = require('@components/AboutApp').default;
          return <AboutApp />;
+      case 'support':
+        return <SupportCreator />;
       default:
         return null;
     }

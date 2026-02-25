@@ -123,6 +123,10 @@ serve(async (req) => {
       }
     }
 
+    // Wait briefly for Supabase replication to catch up
+    await new Promise((resolve) => setTimeout(resolve, 300));
+
+
     console.log('Fetching updated like count...');
     const { count: likeCount, error: countError } = await supabase
       .from('artwork_likes')

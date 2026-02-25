@@ -20,75 +20,93 @@ export default function ProfileImageUpload({
   const [previewUri, setPreviewUri] = useState<string | null>(null);
 
   const pickImage = async () => {
-    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (status !== 'granted') {
-      Alert.alert('Permission needed', 'Camera roll permissions are required');
-      return;
-    }
+  const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+  if (status !== "granted") {
+    Alert.alert("Permission needed", "Camera roll permissions are required");
+    return;
+  }
 
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
-      allowsEditing: true,
-      aspect: [1, 1],
-      quality: 0.8,
-    });
+  const result = await ImagePicker.launchImageLibraryAsync({
+    mediaTypes: ImagePicker.MediaTypeOptions.Images,
+    allowsEditing: true,
+    aspect: [1, 1],
+    quality: 0.8,
+  });
 
-    if (!result.canceled && result.assets[0]) {
-      const uri = result.assets[0].uri;
-      setPreviewUri(uri);
-      uploadImage(uri);
-    }
-  };
+  if (result.canceled || !result.assets?.[0]) return;
 
-  const uploadImage = async (uri: string) => {
+  const uri = result.assets[0].uri;
+  setPreviewUri(uri);
+  await uploadAvatar(uri);
+};
+
+
+  const uploadAvatar = async (uri: string) => {
   try {
     setUploading(true);
+
     const {
       data: { user },
     } = await supabase.auth.getUser();
-    if (!user) throw new Error('No user found');
+    if (!user) throw new Error("No user found");
 
-    const fileExt = uri.split('.').pop() || 'jpg';
-    const fileName = `${user.id}-${Date.now()}.${fileExt}`;
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
+    if (!session) throw new Error("No session");
+
+    const fileExt = uri.split(".").pop() || "jpg";
+    const fileName = `${Date.now()}.${fileExt}`;
     const filePath = `${user.id}/${fileName}`;
 
-    const file = {
+    const formData = new FormData();
+    formData.append("file", {
       uri,
       name: fileName,
-      type: 'image/jpeg',
-    };
+      type: "image/jpeg",
+    } as any);
 
-    const { error: uploadError } = await supabase.storage
-      .from('avatars')
-      .upload(filePath, file as any, {
-        cacheControl: '3600',
-        upsert: true,
-        contentType: 'image/jpeg',
-      });
+    const uploadRes = await fetch(
+      `https://vbgeyjtjfxvajhscqazh.supabase.co/storage/v1/object/avatars/${filePath}`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${session.access_token}`,
+        },
+        body: formData,
+      }
+    );
 
-    if (uploadError) throw uploadError;
+    if (!uploadRes.ok) {
+      const errText = await uploadRes.text();
+      throw new Error(errText);
+    }
 
-    const { data: urlData } = supabase.storage.from('avatars').getPublicUrl(filePath);
+    const { data: urlData } = supabase.storage
+      .from("avatars")
+      .getPublicUrl(filePath);
+
     const publicUrl = urlData.publicUrl;
 
     const { error: updateError } = await supabase
-      .from('profiles')
+      .from("users")
       .update({ avatar_url: publicUrl })
-      .eq('id', user.id);
+      .eq("id", user.id);
 
     if (updateError) throw updateError;
 
     onUpload(publicUrl);
     setPreviewUri(null);
-    Alert.alert('Success', 'Profile picture updated successfully');
+    Alert.alert("Success", "Profile picture updated successfully");
   } catch (error: any) {
-    console.error('Upload error:', error);
-    Alert.alert('Error', error?.message || JSON.stringify(error));
+    console.error("Upload error:", error);
+    Alert.alert("Error", error?.message || "Upload failed");
     setPreviewUri(null);
   } finally {
     setUploading(false);
   }
 };
+
 
 
   const displayImage = previewUri || avatarUrl;
